@@ -50,9 +50,11 @@ def run_agent(task: str) -> str:
                 "tool_call_id": call.id,
                 "content": result,
             })
+       
 
     return "Stopped: reached MAX_STEPS without finishing."
 
 
 if __name__ == "__main__":
-    print(run_agent("What is inside hello.py? Then change 'world' to 'moon' in it."))
+    print(run_agent("Make the smallest change that satisfies the task. If the task is already satisfied for example, the tests already pass, do not edit anything: just report that.Only use the parameters listed in each tool's schema. Stop as soon as the task is done." ))
+   

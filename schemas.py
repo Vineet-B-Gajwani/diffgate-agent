@@ -66,6 +66,23 @@ TOOL_SCHEMAS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_python",
+            "description": "Run a Python file in the workspace. Returns the exit code and printed output, including error tracebacks.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {
+                        "type": "string",
+                        "description": "File path relative to the workspace root.",
+                    }
+                },
+                "required": ["path"],
+            },
+        },
+    },
 ]
 if __name__ == "__main__":
     from tools import TOOLS

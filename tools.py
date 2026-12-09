@@ -1,4 +1,8 @@
+import uuid
+import inspect
 from pathlib import Path
+import subprocess
+import sys
 ROOT = Path("workspace").resolve()
 def safe_path(path: str) -> Path:
     """Turn a user/model-supplied path into a real path inside ROOT, or raise."""
@@ -36,11 +40,46 @@ def edit_file(path: str, old: str, new: str) -> str:
     p.write_text(text.replace(old, new), encoding="utf-8")
     return "OK: file edited"
 
+def run_python(path: str) -> str:
+    """Run a Python file in a locked-down Docker container and return its exit code and output."""
+    p = safe_path(path)
+    rel = p.relative_to(ROOT).as_posix()
+    name = f"devpilot-{uuid.uuid4().hex[:8]}"
+    cmd = [
+        "docker", "run", "--rm",
+        "--name", name,
+        "--network", "none",
+        "--memory", "256m",
+        "--cpus", "0.5",
+        "--pids-limit", "64",
+        "--user", "1000:1000",
+        "-e", "PYTHONDONTWRITEBYTECODE=1",
+        "-v", f"{ROOT}:/workspace",
+        "-w", "/workspace",
+        "python:3.12-slim",
+        "python", rel,
+    ]
+    try:
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=20,
+        )
+    except subprocess.TimeoutExpired:
+        subprocess.run(["docker", "kill", name], capture_output=True)
+        return "Error: the program ran longer than 20 seconds and was stopped"
+    output = result.stdout + result.stderr
+    return f"exit code {result.returncode}\n{output[:2000]}"   
+
 TOOLS={
     "list_dir": list_dir,
     "read_file": read_file,
     "file_exists": file_exists,
     "edit_file": edit_file,
+    "run_python": run_python,
 } 
 
 def run_tool(name: str, args: dict) -> str:
@@ -53,16 +92,19 @@ def run_tool(name: str, args: dict) -> str:
     except PermissionError as e:
         return f"Error: {e}"
     except TypeError as e:
-        return f"Error: bad arguments for '{name}': {e}"
+        sig = inspect.signature(TOOLS[name])
+        return f"Error: bad arguments for '{name}': {e}. Expected parameters: {sig}"
     except Exception as e:
         return f"Error: {type(e).__name__}: {e}"
 
 if __name__ == "__main__":
     print(run_tool("list_dir", {"path": "."}))
-    print(run_tool("read_file", {"path": "hello.py"}))
-    print(run_tool("edit_file", {"path": "hello.py", "old": "hello", "new": "world"}))
-    print(run_tool("read_file", {"path": "hello.py"}))
-    print(run_tool("edit_file", {"path": "hello.py", "old": "zzz", "new": "x"}))
-    print(run_tool("read_file", {"path": "../tools.py"}))      # escape attempt
+    print(run_tool("read_file", {"path": "../tools.py"}))           # escape attempt
     print(run_tool("read_file", {"path": "C:\\Windows\\win.ini"}))  # absolute path
-    print(run_tool("read_file", {"path": "."}))                # folder mystery from last time
+    print(run_tool("run_python", {"path": "hello.py"}))
+    
+
+    
+
+
+
