@@ -83,6 +83,23 @@ TOOL_SCHEMAS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "grep",
+            "description": "Search all files under a directory for lines containing the text. Returns file:line: text, capped at 50 matches.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {
+                        "type": "string",
+                        "description": "File path relative to the workspace root.",
+                    }
+                },
+                "required": ["path"],
+            },
+        },
+    },
 ]
 if __name__ == "__main__":
     from tools import TOOLS

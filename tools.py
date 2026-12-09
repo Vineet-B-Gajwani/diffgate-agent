@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import sys
 ROOT = Path("workspace").resolve()
+MAX_MATCHES = 50
 def safe_path(path: str) -> Path:
     """Turn a user/model-supplied path into a real path inside ROOT, or raise."""
     full = (ROOT / path).resolve()
@@ -39,6 +40,23 @@ def edit_file(path: str, old: str, new: str) -> str:
         return f"Error: the text appears {count} times; include more surrounding context"
     p.write_text(text.replace(old, new), encoding="utf-8")
     return "OK: file edited"
+
+def grep(pattern: str, path: str) -> str:
+    """Return lines containing `pattern` in files under `path`, as file:line: text."""
+    matches = []
+    for f in sorted(safe_path(path).rglob("*")):
+        if not f.is_file():
+            continue
+        try:
+            lines = f.read_text(encoding="utf-8").splitlines()
+        except UnicodeDecodeError:
+            continue  # skip binary files
+        for n, line in enumerate(lines, start=1):
+            if pattern in line:
+                matches.append(f"{f.relative_to(ROOT).as_posix()}:{n}: {line.strip()}")
+                if len(matches) >= MAX_MATCHES:
+                    return "\n".join(matches) + "\n...truncated"
+    return "\n".join(matches) or "No matches"
 
 def run_python(path: str) -> str:
     """Run a Python file in a locked-down Docker container and return its exit code and output."""
@@ -80,6 +98,7 @@ TOOLS={
     "file_exists": file_exists,
     "edit_file": edit_file,
     "run_python": run_python,
+    "grep": grep,
 } 
 
 def run_tool(name: str, args: dict) -> str:

@@ -6,7 +6,11 @@ from agent import run_agent
 from tools import ROOT, run_tool
 
 CASES = Path("evals/cases")
-TASK = "Run test_math.py. If it fails, find the bug, fix it, and run the test again until it passes."
+TASKS = {
+    "already_fixed": "Run test_math.py. If it fails, find the bug, fix it, and run the test again until it passes.",
+    "bug_present": "Run test_math.py. If it fails, find the bug, fix it, and run the test again until it passes.",
+    "find_tax": "The tax rate is wrong. Run test_tax.py, find the cause, and fix it.",
+}
 MAX_CHANGES = {"already_fixed": 0, "bug_present": 2}
 
 def reset_workspace(case: Path) -> None:
@@ -21,7 +25,7 @@ def reset_workspace(case: Path) -> None:
 
 def evaluate(case: Path) -> bool:
     reset_workspace(case)
-    run_agent(TASK)
+    run_agent(TASKS)
     result = run_tool("run_python", {"path": "test_math.py"})
     tests_ok = result.startswith("exit code 0")
     changes = changed_lines(case)
