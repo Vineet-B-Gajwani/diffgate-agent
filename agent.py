@@ -14,13 +14,22 @@ client = OpenAI(
     base_url="https://api.groq.com/openai/v1",
 )
 
-MODEL = "openai/gpt-oss-20b"
+MODEL = "openai/gpt-oss-120b"   # swap to "openai/gpt-oss-120b" for experiment A
 MAX_STEPS = 10
+
+SYSTEM_PROMPT = """You are a coding assistant. Use tools to inspect and edit files in the workspace.
+You can run Python files with run_python to verify your work.
+
+Rules:
+- Make the smallest change that satisfies the task.
+- If the task is already satisfied (for example, the tests pass on your first run), your job is done: make no edits, make no more tool calls, and reply "Tests already pass, no changes needed."
+- Only use the parameters listed in each tool's schema.
+- Stop as soon as the task is done, then reply with a short summary."""
 
 
 def run_agent(task: str) -> str:
     messages = [
-        {"role": "system", "content": "You are a coding assistant. Use tools to inspect and edit files in the workspace. When finished, reply with a short summary."},
+        {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": task},
     ]
 
@@ -50,11 +59,9 @@ def run_agent(task: str) -> str:
                 "tool_call_id": call.id,
                 "content": result,
             })
-       
 
     return "Stopped: reached MAX_STEPS without finishing."
 
 
 if __name__ == "__main__":
-    print(run_agent("Make the smallest change that satisfies the task. If the task is already satisfied for example, the tests already pass, do not edit anything: just report that.Only use the parameters listed in each tool's schema. Stop as soon as the task is done." ))
-   
+    print(run_agent("Run test_math.py. If it fails, find the bug, fix it, and run the test again until it passes."))

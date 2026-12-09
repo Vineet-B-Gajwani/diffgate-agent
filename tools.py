@@ -99,7 +99,6 @@ def run_tool(name: str, args: dict) -> str:
 
 if __name__ == "__main__":
     print(run_tool("list_dir", {"path": "."}))
-    print(run_tool("read_file", {"path": "../tools.py"}))           # escape attempt
     print(run_tool("read_file", {"path": "C:\\Windows\\win.ini"}))  # absolute path
     print(run_tool("run_python", {"path": "hello.py"}))
     
