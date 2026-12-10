@@ -1,6 +1,7 @@
 import json
 import os
 
+import openai
 from dotenv import load_dotenv
 from openai import OpenAI
 
@@ -14,7 +15,7 @@ client = OpenAI(
     base_url="https://api.groq.com/openai/v1",
 )
 
-MODEL = "openai/gpt-oss-120b"   # swap to "openai/gpt-oss-120b" for experiment A
+MODEL = "openai/gpt-oss-20b"   # swap to "openai/gpt-oss-120b" to compare
 MAX_STEPS = 10
 
 SYSTEM_PROMPT = """You are a coding assistant. Use tools to inspect and edit files in the workspace.
@@ -34,12 +35,21 @@ def run_agent(task: str) -> str:
     ]
 
     for step in range(MAX_STEPS):
-        response = client.chat.completions.create(
-            model=MODEL,
-            messages=messages,
-            tools=TOOL_SCHEMAS,
-            temperature=0.2,
-        )
+        try:
+            response = client.chat.completions.create(
+                model=MODEL,
+                messages=messages,
+                tools=TOOL_SCHEMAS,
+                temperature=0.2,
+            )
+        except openai.BadRequestError as e:
+            print(f"[step {step}] API rejected the request: {str(e)[:120]}")
+            messages.append({
+                "role": "user",
+                "content": "Your last tool call was invalid. Use only the tools in the provided list, with their exact parameter names.",
+            })
+            continue
+
         message = response.choices[0].message
         messages.append(message)
 

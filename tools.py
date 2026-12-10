@@ -1,3 +1,4 @@
+import ast
 import uuid
 import inspect
 from pathlib import Path
@@ -19,9 +20,14 @@ def list_dir(path: str) -> str:
     return "\n".join(entries)
 
 
-def read_file(path: str) -> str:
-    """Return the full text content of a file."""
-    return safe_path(path).read_text(encoding="utf-8")
+def read_file(path: str, line_start: int = 1, line_end: int = 0) -> str:
+    """Return a file's text. Optionally only lines line_start..line_end (1-based, inclusive)."""
+    text = safe_path(path).read_text(encoding="utf-8")
+    if line_start == 1 and line_end == 0:
+        return text
+    lines = text.splitlines()
+    end = line_end or len(lines)
+    return "\n".join(lines[line_start - 1:end])
 
 
 def file_exists(path: str) -> str:
@@ -41,8 +47,8 @@ def edit_file(path: str, old: str, new: str) -> str:
     p.write_text(text.replace(old, new), encoding="utf-8")
     return "OK: file edited"
 
-def grep(pattern: str, path: str) -> str:
-    """Return lines containing `pattern` in files under `path`, as file:line: text."""
+def grep(query: str, path: str) -> str:
+    """Return lines containing `query' in files under `path`, as file:line: text."""
     matches = []
     for f in sorted(safe_path(path).rglob("*")):
         if not f.is_file():
@@ -52,11 +58,36 @@ def grep(pattern: str, path: str) -> str:
         except UnicodeDecodeError:
             continue  # skip binary files
         for n, line in enumerate(lines, start=1):
-            if pattern in line:
+            if query in line:
                 matches.append(f"{f.relative_to(ROOT).as_posix()}:{n}: {line.strip()}")
                 if len(matches) >= MAX_MATCHES:
                     return "\n".join(matches) + "\n...truncated"
     return "\n".join(matches) or "No matches"
+
+def repo_map(path: str) -> str:
+    """Outline of Python files: classes and functions with line numbers. `path` may be a directory or one .py file."""
+    target = safe_path(path)
+    files = [target] if target.is_file() else sorted(target.rglob("*.py"))
+    out = []
+    for f in files:
+        rel = f.relative_to(ROOT).as_posix()
+        try:
+            tree = ast.parse(f.read_text(encoding="utf-8"))
+        except (SyntaxError, UnicodeDecodeError):
+            out.append(f"{rel}  (could not parse)")
+            continue
+        out.append(rel)
+        for node in tree.body:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                params = ", ".join(a.arg for a in node.args.args)
+                out.append(f"  def {node.name}({params})  [line {node.lineno}]")
+            elif isinstance(node, ast.ClassDef):
+                out.append(f"  class {node.name}  [line {node.lineno}]")
+                for sub in node.body:
+                    if isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        params = ", ".join(a.arg for a in sub.args.args)
+                        out.append(f"    def {sub.name}({params})  [line {sub.lineno}]")
+    return "\n".join(out[:300]) or f"No Python files found under '{path}'. Pass a directory such as '.'"
 
 def run_python(path: str) -> str:
     """Run a Python file in a locked-down Docker container and return its exit code and output."""
@@ -88,6 +119,8 @@ def run_python(path: str) -> str:
         )
     except subprocess.TimeoutExpired:
         subprocess.run(["docker", "kill", name], capture_output=True)
+        if "error during connect" in result.stderr:
+            return "Error: the sandbox (Docker) is not available. Do not retry; tell the user."
         return "Error: the program ran longer than 20 seconds and was stopped"
     output = result.stdout + result.stderr
     return f"exit code {result.returncode}\n{output[:2000]}"   
@@ -99,6 +132,7 @@ TOOLS={
     "edit_file": edit_file,
     "run_python": run_python,
     "grep": grep,
+    "repo_map": repo_map,
 } 
 
 def run_tool(name: str, args: dict) -> str:

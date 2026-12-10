@@ -6,13 +6,20 @@ from agent import run_agent
 from tools import ROOT, run_tool
 
 CASES = Path("evals/cases")
+
+MAX_CHANGES = {"already_fixed": 0, "bug_present": 2,"find_tax":2,"find_tax_hard":2}
 TASKS = {
     "already_fixed": "Run test_math.py. If it fails, find the bug, fix it, and run the test again until it passes.",
     "bug_present": "Run test_math.py. If it fails, find the bug, fix it, and run the test again until it passes.",
     "find_tax": "The tax rate is wrong. Run test_tax.py, find the cause, and fix it.",
+    "find_tax_hard": "Orders are being charged the wrong tax. Find where tax is calculated and fix it so the tests pass.",
 }
-MAX_CHANGES = {"already_fixed": 0, "bug_present": 2}
-
+TEST_FILES = {
+    "already_fixed": "test_math.py",
+    "bug_present": "test_math.py",
+    "find_tax": "test_tax.py",
+    "find_tax_hard": "test_tax.py",
+}
 def reset_workspace(case: Path) -> None:
     for item in ROOT.iterdir():
         if item.is_dir():
@@ -25,8 +32,8 @@ def reset_workspace(case: Path) -> None:
 
 def evaluate(case: Path) -> bool:
     reset_workspace(case)
-    run_agent(TASKS)
-    result = run_tool("run_python", {"path": "test_math.py"})
+    run_agent(TASKS[case.name])
+    result = run_tool("run_python", {"path": TEST_FILES[case.name]})
     tests_ok = result.startswith("exit code 0")
     changes = changed_lines(case)
     small_enough = changes <= MAX_CHANGES[case.name]
@@ -48,9 +55,18 @@ def changed_lines(case: Path) -> int:
         )
     return total
 
-RUNS = 5
+RUNS = 3
 
 if __name__ == "__main__":
+    import subprocess
+    import sys
+
+    if subprocess.run(["docker", "info"], capture_output=True).returncode != 0:
+        raise SystemExit("Docker is not running. Start Docker Desktop first.")
+
+    wanted = sys.argv[1:]  # case names typed after the command
     for case in sorted(p for p in CASES.iterdir() if p.is_dir()):
+        if wanted and case.name not in wanted:
+            continue
         wins = sum(evaluate(case) for _ in range(RUNS))
         print(f"{case.name}: {wins}/{RUNS}\n")

@@ -17,17 +17,16 @@ TOOL_SCHEMAS = [
         },
     },
     {
-        "type": "function",
+       "type": "function",
         "function": {
             "name": "read_file",
-            "description": "Read the full text content of a file in the workspace.",
+            "description": "Read a text file in the workspace. Optionally pass line_start and line_end (1-based, inclusive) to read only part of a large file.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "path": {
-                        "type": "string",
-                        "description": "File path relative to the workspace root.",
-                    }
+                    "path": {"type": "string", "description": "File path relative to the workspace root."},
+                    "line_start": {"type": "integer", "description": "First line to read (1-based). Optional."},
+                    "line_end": {"type": "integer", "description": "Last line to read, inclusive. Optional."},
                 },
                 "required": ["path"],
             },
@@ -51,8 +50,8 @@ TOOL_SCHEMAS = [
         },
     },
     {
-    "type": "function",
-    "function": {
+        "type": "function",
+        "function": {
             "name": "edit_file",
             "description": "Replace exactly one occurrence of `old` with `new` in a workspace file. `old` must match the file text exactly and appear only once.",
             "parameters": {
@@ -91,10 +90,22 @@ TOOL_SCHEMAS = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "path": {
-                        "type": "string",
-                        "description": "File path relative to the workspace root.",
-                    }
+                    "query": {"type": "string", "description": "Text to search for."},
+                    "path": {"type": "string", "description": "Directory to search, relative to the workspace root. Use '.' for everything."},
+                },
+                "required": ["query", "path"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "repo_map",
+            "description": "Outline of Python files: classes and functions with line numbers. `path` can be a directory (e.g. '.') or a single .py file. Use this first to locate code in an unfamiliar project.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "description": "Directory or .py file, relative to the workspace root."},
                 },
                 "required": ["path"],
             },
