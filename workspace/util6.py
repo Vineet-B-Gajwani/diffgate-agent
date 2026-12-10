@@ -1,5 +1,4 @@
-def helper_6_a(x):
-    return x + 6
+TAX_RATE = 0.18
 
-def helper_6_b(x):
-    return x * 6
+def us_tax(amount):
+    return amount * TAX_RATE

@@ -1,5 +1,4 @@
-def helper_17_a(x):
-    return x + 17
+TAX_RATE = 0.18
 
-def helper_17_b(x):
-    return x * 17
+def eu_tax(amount):
+    return amount * TAX_RATE

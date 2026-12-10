@@ -1,5 +1,4 @@
-def helper_11_a(x):
-    return x + 11
+DISCOUNT_RATE = 0.10
 
-def helper_11_b(x):
-    return x * 11
+def discount(amount):
+    return amount * DISCOUNT_RATE

@@ -7,18 +7,20 @@ from tools import ROOT, run_tool
 
 CASES = Path("evals/cases")
 
-MAX_CHANGES = {"already_fixed": 0, "bug_present": 2,"find_tax":2,"find_tax_hard":2}
+MAX_CHANGES = {"already_fixed": 0, "bug_present": 2,"find_tax":2,"find_tax_hard":2,"find_rate":4}
 TASKS = {
     "already_fixed": "Run test_math.py. If it fails, find the bug, fix it, and run the test again until it passes.",
     "bug_present": "Run test_math.py. If it fails, find the bug, fix it, and run the test again until it passes.",
     "find_tax": "The tax rate is wrong. Run test_tax.py, find the cause, and fix it.",
     "find_tax_hard": "Orders are being charged the wrong tax. Find where tax is calculated and fix it so the tests pass.",
+    "find_rate": "The tax rate is wrong everywhere: it should be 0.18, not 0.10. Find every place where the tax rate is defined and fix it. Do not change anything that is not a tax rate.",
 }
 TEST_FILES = {
     "already_fixed": "test_math.py",
     "bug_present": "test_math.py",
     "find_tax": "test_tax.py",
     "find_tax_hard": "test_tax.py",
+    "find_rate": "test_rates.py",
 }
 def reset_workspace(case: Path) -> None:
     for item in ROOT.iterdir():
@@ -29,6 +31,13 @@ def reset_workspace(case: Path) -> None:
     for f in case.iterdir():
         shutil.copy(f, ROOT / f.name)
 
+def rates_correct(case: Path) -> bool:
+    """For find_rate: no TAX_RATE = 0.10 left anywhere, and DISCOUNT_RATE untouched."""
+    for f in ROOT.glob("*.py"):
+        text = f.read_text(encoding="utf-8")
+        if "TAX_RATE = 0.10" in text:
+            return False
+    return "DISCOUNT_RATE = 0.10" in (ROOT / "util11.py").read_text(encoding="utf-8")
 
 def evaluate(case: Path) -> bool:
     reset_workspace(case)
@@ -38,7 +47,8 @@ def evaluate(case: Path) -> bool:
     changes = changed_lines(case)
     small_enough = changes <= MAX_CHANGES[case.name]
     print(f"  tests_ok={tests_ok} changed_lines={changes} (budget {MAX_CHANGES[case.name]})")
-    return tests_ok and small_enough
+    extra_ok = rates_correct(case) if case.name == "find_rate" else True
+    return tests_ok and small_enough and extra_ok
 
 
 

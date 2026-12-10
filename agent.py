@@ -16,7 +16,7 @@ client = OpenAI(
 )
 
 MODEL = "openai/gpt-oss-20b"   # swap to "openai/gpt-oss-120b" to compare
-MAX_STEPS = 10
+MAX_STEPS = 15
 
 SYSTEM_PROMPT = """You are a coding assistant. Use tools to inspect and edit files in the workspace.
 You can run Python files with run_python to verify your work.
@@ -43,7 +43,7 @@ def run_agent(task: str) -> str:
                 temperature=0.2,
             )
         except openai.BadRequestError as e:
-            print(f"[step {step}] API rejected the request: {str(e)[:120]}")
+            print(f"[step {step}] API rejected the request: {str(e)[:350]}")
             messages.append({
                 "role": "user",
                 "content": "Your last tool call was invalid. Use only the tools in the provided list, with their exact parameter names.",
