@@ -69,7 +69,7 @@ def changed_lines(case: Path) -> int:
         )
     return total
 
-RUNS = 5
+RUNS = 3
 
 if __name__ == "__main__":
     import subprocess

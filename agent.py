@@ -1,5 +1,6 @@
 import json
 import os
+import time
 
 import openai
 from dotenv import load_dotenv
@@ -29,6 +30,7 @@ Rules:
 - Only use the parameters listed in each tool's schema.
 - Stop as soon as the task is done, then reply with a short summary."""
 
+
 def run_agent(task: str) -> str:
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
@@ -49,6 +51,10 @@ def run_agent(task: str) -> str:
                 "role": "user",
                 "content": "Your last tool call was invalid. Use only the tools in the provided list, with their exact parameter names.",
             })
+            continue
+        except openai.RateLimitError:
+            print(f"[step {step}] rate limited, waiting 30s")
+            time.sleep(30)
             continue
 
         message = response.choices[0].message
