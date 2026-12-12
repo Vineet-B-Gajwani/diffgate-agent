@@ -4,6 +4,8 @@ from pathlib import Path
 from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
+from langgraph.checkpoint.memory import MemorySaver
+from langgraph.types import Command, interrupt
 from pydantic import BaseModel
 
 from agent import MODEL, client, run_agent
@@ -31,6 +33,7 @@ class State(TypedDict):
     tests_passed: bool
     approved: bool
     feedback: str
+    decision: str
 
 
 def workspace_diff(original_dir: str) -> str:
@@ -76,36 +79,63 @@ def review(state: State) -> dict:
     print(f"--- review -> {'APPROVE' if verdict.approve else 'REJECT'}: {verdict.reason} ---")
     return {"approved": verdict.approve, "feedback": "" if verdict.approve else f"Reviewer rejected: {verdict.reason}"}
 
+def human(state: State) -> dict:
+    answer = interrupt({
+        "diff": workspace_diff(state["original_dir"]),
+        "tests_passed": state["tests_passed"],
+        "approved": state["approved"],
+        "feedback": state["feedback"],
+        "attempts": state["attempts"],
+    })
+    if answer["accept"]:
+        return {"decision": "accepted"}
+    return {
+        "decision": "rejected",
+        "feedback": f"The human reviewer rejected the change: {answer['note']}",
+        "attempts": 0,
+        "tests_passed": False,
+        "approved": False,
+    }
 
 def route_after_test(state: State) -> str:
     if state["tests_passed"]:
         return "review"
-    return "give_up" if state["attempts"] >= MAX_ATTEMPTS else "retry"
+    return "human" if state["attempts"] >= MAX_ATTEMPTS else "retry"
 
 
 def route_after_review(state: State) -> str:
     if state["approved"]:
-        return "done"
-    return "give_up" if state["attempts"] >= MAX_ATTEMPTS else "retry"
+        return "human"
+    return "human" if state["attempts"] >= MAX_ATTEMPTS else "retry"
+
+
+def route_after_human(state: State) -> str:
+    return "done" if state["decision"] == "accepted" else "retry"
 
 
 graph = StateGraph(State)
 graph.add_node("implement", implement)
 graph.add_node("test", test)
 graph.add_node("review", review)
+graph.add_node("human", human)
 graph.add_edge(START, "implement")
 graph.add_edge("implement", "test")
-graph.add_conditional_edges("test", route_after_test, {"review": "review", "give_up": END, "retry": "implement"})
-graph.add_conditional_edges("review", route_after_review, {"done": END, "give_up": END, "retry": "implement"})
-app = graph.compile()
+graph.add_conditional_edges("test", route_after_test, {"review": "review", "human": "human", "retry": "implement"})
+graph.add_conditional_edges("review", route_after_review, {"human": "human", "retry": "implement"})
+graph.add_conditional_edges("human", route_after_human, {"done": END, "retry": "implement"})
+app = graph.compile(checkpointer=MemorySaver())
 
 
 if __name__ == "__main__":
+    import uuid
+
     from run_evals import CASES, reset_workspace
 
     case = CASES / "bug_present"
     reset_workspace(case)
-    final = app.invoke({
+    config = {"configurable": {"thread_id": uuid.uuid4().hex}}
+
+    result = app.invoke({
         "task": "The tests in test_math.py fail. Find the bug and fix it.",
         "test_file": "test_math.py",
         "original_dir": str(case),
@@ -113,5 +143,21 @@ if __name__ == "__main__":
         "tests_passed": False,
         "approved": False,
         "feedback": "",
-    })
-    print("final:", {k: final[k] for k in ("attempts", "tests_passed", "approved")})
+        "decision": "",
+    }, config)
+
+    while "__interrupt__" in result:
+        info = result["__interrupt__"][0].value
+        print("\n========== HUMAN REVIEW ==========")
+        print(f"tests passed: {info['tests_passed']} | reviewer approved: {info['approved']} | attempts: {info['attempts']}")
+        if info["feedback"]:
+            print("feedback:", info["feedback"][:300])
+        print("\nDIFF:\n" + info["diff"])
+        answer = input("\nAccept these changes? [y/n]: ").strip().lower()
+        if answer == "y":
+            resume = {"accept": True, "note": ""}
+        else:
+            resume = {"accept": False, "note": input("What should change? ")}
+        result = app.invoke(Command(resume=resume), config)
+
+    print("final:", {k: result[k] for k in ("attempts", "tests_passed", "approved", "decision")})
