@@ -38,6 +38,8 @@ def file_exists(path: str) -> str:
 def edit_file(path: str, old: str, new: str) -> str:
     """Replace exactly one occurrence of `old` with `new` in a file."""
     p = safe_path(path)
+    if p.name.startswith("test_"):
+        return "Error: test files are read-only. Fix the code under test, not the test."
     text = p.read_text(encoding="utf-8")
     count = text.count(old)
     if count == 0:

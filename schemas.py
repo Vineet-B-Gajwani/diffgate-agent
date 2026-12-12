@@ -53,7 +53,7 @@ TOOL_SCHEMAS = [
         "type": "function",
         "function": {
             "name": "edit_file",
-            "description": "Replace exactly one occurrence of `old` with `new` in a workspace file. `old` must match the file text exactly and appear only once.",
+            "description": "Replace exactly one occurrence of `old` with `new` in a workspace file. `old` must match the file text exactly and appear only once.Test files (test_*.py) cannot be edited.",
             "parameters": {
                 "type": "object",
                 "properties": {
