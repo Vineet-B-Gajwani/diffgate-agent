@@ -9,7 +9,7 @@ from langgraph.types import Command, interrupt
 from pydantic import BaseModel
 
 from agent import MODEL, client, run_agent
-from tools import ROOT, run_tool
+from tools import ROOT, run_tool, safe_path
 
 MAX_ATTEMPTS = 3
 
@@ -19,6 +19,16 @@ Reject if the change: special-cases inputs, hardcodes values to make tests pass,
 or does not match the intent of the task (for example, 'fix addition' must leave addition as real addition).
 If the tests seem to demand behaviour that contradicts the task, reject and say the tests may be wrong."""
 
+PLAN_PROMPT = """You are a software planner. You get a task and an outline of the repository.
+Reply with JSON only: {"files_to_change": ["file.py"], "steps": ["short step", "..."], "risk": "one sentence"}.
+Use at most 4 steps. Only list files that appear in the outline. Do not write code.
+Plan only what the task asks for. Do not add type hints, docstrings, validation or refactors unless the task asks for them."""
+
+
+class Plan(BaseModel):
+    files_to_change: list[str]
+    steps: list[str]
+    risk: str
 
 class Verdict(BaseModel):
     approve: bool
@@ -34,6 +44,7 @@ class State(TypedDict):
     approved: bool
     feedback: str
     decision: str
+    plan: str
 
 
 def workspace_diff(original_dir: str) -> str:
@@ -44,9 +55,38 @@ def workspace_diff(original_dir: str) -> str:
         lines.extend(difflib.unified_diff(before, after, f"original/{f.name}", f"new/{f.name}", lineterm=""))
     return "\n".join(lines) or "(no changes)"
 
+def planner(state: State) -> dict:
+    outline = run_tool("repo_map", {"path": "."})
+    files = run_tool("list_dir", {"path": "."})
+    response = client.chat.completions.create(
+        model=MODEL,
+        messages=[
+            {"role": "system", "content": PLAN_PROMPT},
+            {"role": "user", "content": f"TASK:\n{state['task']}\n\nFILES:\n{files}\n\nOUTLINE:\n{outline}"},
+        ],
+        temperature=0,
+        response_format={"type": "json_object"},
+    )
+    try:
+        p = Plan.model_validate_json(response.choices[0].message.content)
+        missing = [f for f in p.files_to_change if not safe_path(f).is_file()]
+        if missing:
+            raise ValueError(f"plan lists files that do not exist: {missing}")
+        text = (
+            f"Files to change: {', '.join(p.files_to_change)}\n"
+            + "\n".join(f"{i}. {s}" for i, s in enumerate(p.steps, 1))
+            + f"\nRisk: {p.risk}"
+        )
+    except Exception as e:
+        text = ""
+        print(f"--- planner output could not be parsed: {e} ---")
+    print(f"--- plan ---\n{text}\n------------")
+    return {"plan": text}
 
 def implement(state: State) -> dict:
     task = state["task"]
+    if state["plan"]:
+        task += f"\n\nPlan to follow:\n{state['plan']}"
     if state["feedback"]:
         task += f"\n\nYour previous attempt was not accepted:\n{state['feedback']}\nTry again."
     print(f"--- implement (attempt {state['attempts'] + 1}) ---")
@@ -118,7 +158,9 @@ graph.add_node("implement", implement)
 graph.add_node("test", test)
 graph.add_node("review", review)
 graph.add_node("human", human)
-graph.add_edge(START, "implement")
+graph.add_node("planner", planner)
+graph.add_edge(START, "planner")
+graph.add_edge("planner", "implement")
 graph.add_edge("implement", "test")
 graph.add_conditional_edges("test", route_after_test, {"review": "review", "human": "human", "retry": "implement"})
 graph.add_conditional_edges("review", route_after_review, {"human": "human", "retry": "implement"})
@@ -144,6 +186,7 @@ if __name__ == "__main__":
         "approved": False,
         "feedback": "",
         "decision": "",
+        "plan": "",
     }, config)
 
     while "__interrupt__" in result:
