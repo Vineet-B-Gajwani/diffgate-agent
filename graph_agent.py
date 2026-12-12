@@ -45,6 +45,8 @@ class State(TypedDict):
     feedback: str
     decision: str
     plan: str
+    plan_ok: bool
+    plan_files: list[str]
 
 
 def workspace_diff(original_dir: str) -> str:
@@ -54,6 +56,13 @@ def workspace_diff(original_dir: str) -> str:
         after = (ROOT / f.name).read_text(encoding="utf-8").splitlines()
         lines.extend(difflib.unified_diff(before, after, f"original/{f.name}", f"new/{f.name}", lineterm=""))
     return "\n".join(lines) or "(no changes)"
+
+def changed_files(original_dir: str) -> list[str]:
+    out = []
+    for f in sorted(Path(original_dir).iterdir()):
+        if f.read_text(encoding="utf-8") != (ROOT / f.name).read_text(encoding="utf-8"):
+            out.append(f.name)
+    return out
 
 def planner(state: State) -> dict:
     outline = run_tool("repo_map", {"path": "."})
@@ -67,6 +76,7 @@ def planner(state: State) -> dict:
         temperature=0,
         response_format={"type": "json_object"},
     )
+    files: list[str] = []
     try:
         p = Plan.model_validate_json(response.choices[0].message.content)
         missing = [f for f in p.files_to_change if not safe_path(f).is_file()]
@@ -77,11 +87,22 @@ def planner(state: State) -> dict:
             + "\n".join(f"{i}. {s}" for i, s in enumerate(p.steps, 1))
             + f"\nRisk: {p.risk}"
         )
+        files = p.files_to_change
     except Exception as e:
         text = ""
         print(f"--- planner output could not be parsed: {e} ---")
     print(f"--- plan ---\n{text}\n------------")
-    return {"plan": text}
+    return {"plan": text, "plan_files":files}
+
+def approve_plan(state: State) -> dict:
+    answer = interrupt({"kind": "plan", "plan": state["plan"] or "(no plan was produced)"})
+    if answer["accept"]:
+        return {"plan_ok": True}
+    return {"plan_ok": False, "task": state["task"] + f"\n\nThe human wants this changed about the plan: {answer['note']}"}
+
+
+def route_after_plan(state: State) -> str:
+    return "implement" if state["plan_ok"] else "replan"
 
 def implement(state: State) -> dict:
     task = state["task"]
@@ -98,6 +119,10 @@ def test(state: State) -> dict:
     out = run_tool("run_python", {"path": state["test_file"]})
     passed = out.startswith("exit code 0")
     print(f"--- test -> {'PASS' if passed else 'FAIL'} ---")
+    extra = [f for f in changed_files(state["original_dir"]) if state["plan_files"] and f not in state["plan_files"]]
+    if passed and extra:
+        print(f"--- plan violation: changed files not in the plan: {extra} ---")
+        return {"tests_passed": False, "feedback": f"You changed files that are not in the plan: {extra}. Revert them and stay within the plan."}
     return {"tests_passed": passed, "feedback": "" if passed else f"Tests failed:\n{out}"}
 
 
@@ -160,7 +185,9 @@ graph.add_node("review", review)
 graph.add_node("human", human)
 graph.add_node("planner", planner)
 graph.add_edge(START, "planner")
-graph.add_edge("planner", "implement")
+graph.add_node("approve_plan", approve_plan)
+graph.add_edge("planner", "approve_plan")
+graph.add_conditional_edges("approve_plan", route_after_plan, {"implement": "implement", "replan": "planner"})
 graph.add_edge("implement", "test")
 graph.add_conditional_edges("test", route_after_test, {"review": "review", "human": "human", "retry": "implement"})
 graph.add_conditional_edges("review", route_after_review, {"human": "human", "retry": "implement"})
@@ -187,10 +214,21 @@ if __name__ == "__main__":
         "feedback": "",
         "decision": "",
         "plan": "",
+        "plan_ok": False,
+        "plan_files": [],
     }, config)
 
     while "__interrupt__" in result:
         info = result["__interrupt__"][0].value
+        if info.get("kind") == "plan":
+            print("\n========== PLAN REVIEW ==========")
+            print(info["plan"])
+            if input("\nApprove this plan? [y/n]: ").strip().lower() == "y":
+                resume = {"accept": True, "note": ""}
+            else:
+                resume = {"accept": False, "note": input("What should change in the plan? ")}
+            result = app.invoke(Command(resume=resume), config)
+            continue
         print("\n========== HUMAN REVIEW ==========")
         print(f"tests passed: {info['tests_passed']} | reviewer approved: {info['approved']} | attempts: {info['attempts']}")
         if info["feedback"]:
