@@ -46,6 +46,9 @@ def clone(url: str) -> None:
 def new_branch(name: str) -> None:
     git("checkout", "-b", name)
 
+def init_empty() -> None:
+    git("init", "-b", "main")
+    git("commit", "--allow-empty", "-m", "initial")
 
 def diff() -> str:
     git("add", "-A")  # stage everything so new files show up in the diff

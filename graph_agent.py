@@ -9,10 +9,11 @@ from langgraph.types import Command, interrupt
 from pydantic import BaseModel
 
 from agent import MODEL, client, run_agent
-from repo import clear_workspace, clone, commit, diff, discard, git, new_branch
+from repo import clear_workspace, clone, commit, diff, discard, git, init_empty, new_branch
 from tools import ROOT, run_tool, safe_path
 
 MAX_ATTEMPTS = 3
+NEW_PROJECT= False
 
 REVIEW_PROMPT = """You are a strict code reviewer. You get a task and a diff of the changes made to satisfy it.
 Reply with JSON only: {"approve": true or false, "reason": "one or two sentences"}.
@@ -22,7 +23,7 @@ If the tests seem to demand behaviour that contradicts the task, reject and say 
 
 PLAN_PROMPT = """You are a software planner. You get a task and an outline of the repository.
 Reply with JSON only: {"files_to_change": ["file.py"], "steps": ["short step", "..."], "risk": "one sentence"}.
-Use at most 4 steps. Only list files that appear in the outline. Do not write code.
+Use at most 4 steps. Only list files that appear in the outline, unless the repository is empty or the task asks for new files; then list the new files to create. Do not write code.
 Plan only what the task asks for. Do not add type hints, docstrings, validation or refactors unless the task asks for them."""
 
 
@@ -72,7 +73,7 @@ def planner(state: State) -> dict:
     try:
         p = Plan.model_validate_json(response.choices[0].message.content)
         missing = [f for f in p.files_to_change if not safe_path(f).is_file()]
-        if missing:
+        if missing and not NEW_PROJECT:
             raise ValueError(f"plan lists files that do not exist: {missing}")
         text = (
             f"Files to change: {', '.join(p.files_to_change)}\n"
@@ -111,7 +112,7 @@ def test(state: State) -> dict:
     out = run_tool("run_python", {"path": state["test_file"]})
     passed = out.startswith("exit code 0")
     print(f"--- test -> {'PASS' if passed else 'FAIL'} ---")
-    extra = [f for f in changed_files(state["original_dir"]) if state["plan_files"] and f not in state["plan_files"]]
+    extra = [f for f in changed_files(state["original_dir"]) if state["plan_files"] and not NEW_PROJECT and f not in state["plan_files"]]
     if passed and extra:
         print(f"--- plan violation: changed files not in the plan: {extra} ---")
         return {"tests_passed": False, "feedback": f"You changed files that are not in the plan: {extra}. Revert them and stay within the plan."}
@@ -206,15 +207,31 @@ if __name__ == "__main__":
     if Path(repo).exists():
         repo = str(Path(repo).resolve())
 
+    import subprocess
+
+    is_new = args.repo == "new" and not Path("new").exists()
+    task = args.task
     clear_workspace()
-    clone(repo)
+    if is_new:
+        NEW_PROJECT = True
+        init_empty()
+        task += (
+            f"\n\nThis is a new empty project. Create the code from scratch with write_file. "
+            f"Also create {args.test} with plain assert tests that print 'all tests passed' at the end."
+        )
+    else:
+        if (Path(repo) / ".git").exists():
+            dirty = subprocess.run(["git", "status", "--porcelain"], cwd=repo, capture_output=True, text=True).stdout.strip()
+            if dirty:
+                print("WARNING: that repo has uncommitted changes. DevPilot only sees committed files.")
+        clone(repo)
     branch = "devpilot/" + uuid.uuid4().hex[:6]
     new_branch(branch)
     print(f"working on branch {branch}")
 
     config = {"configurable": {"thread_id": uuid.uuid4().hex}}
     result = app.invoke({
-        "task": args.task,
+        "task": task,
         "test_file": args.test,
         "original_dir": "",
         "attempts": 0,

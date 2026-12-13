@@ -51,6 +51,15 @@ def edit_file(path: str, old: str, new: str) -> str:
     p.write_text(text.replace(old, new), encoding="utf-8")
     return "OK: file edited"
 
+def write_file(path: str, content: str) -> str:
+    """Create a new file. Refuses to overwrite an existing one."""
+    p = safe_path(path)
+    if p.exists():
+        return "Error: file already exists. Use edit_file to change it."
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(content, encoding="utf-8")
+    return f"OK: created {path}"
+
 def grep(query: str, path: str) -> str:
     """Return lines containing `query' in files under `path`, as file:line: text."""
     matches = []
@@ -136,6 +145,7 @@ TOOLS={
     "read_file": read_file,
     "file_exists": file_exists,
     "edit_file": edit_file,
+    "write_file": write_file,
     "run_python": run_python,
     "grep": grep,
     "repo_map": repo_map,

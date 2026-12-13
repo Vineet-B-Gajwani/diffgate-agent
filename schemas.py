@@ -68,6 +68,21 @@ TOOL_SCHEMAS = [
     {
         "type": "function",
         "function": {
+            "name": "write_file",
+            "description": "Create a NEW file in the workspace with the given content. Fails if the file already exists (use edit_file for existing files).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "description": "New file path relative to the workspace root."},
+                    "content": {"type": "string", "description": "Full text content of the new file."},
+                },
+                "required": ["path", "content"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "run_python",
             "description": "Run a Python file in the workspace. Returns the exit code and printed output, including error tracebacks.",
             "parameters": {
