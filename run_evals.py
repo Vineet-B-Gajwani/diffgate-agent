@@ -1,7 +1,7 @@
 import shutil
 import difflib
 from pathlib import Path
-
+from repo import clear_workspace
 from agent import run_agent
 from tools import ROOT, run_tool
 
@@ -25,11 +25,7 @@ TEST_FILES = {
     "find_rate_blind": "util1.py",
 }
 def reset_workspace(case: Path) -> None:
-    for item in ROOT.iterdir():
-        if item.is_dir():
-            shutil.rmtree(item)
-        else:
-            item.unlink()
+    clear_workspace()
     for f in case.iterdir():
         shutil.copy(f, ROOT / f.name)
 

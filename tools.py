@@ -11,12 +11,14 @@ def safe_path(path: str) -> Path:
     full = (ROOT / path).resolve()
     if not full.is_relative_to(ROOT):
         raise PermissionError(f"'{path}' is outside the workspace")
+    if ".git" in full.relative_to(ROOT).parts:
+        raise PermissionError("the .git folder is off limits")
     return full
 
 
 def list_dir(path: str) -> str:
     """Return the names of files and folders in `path`, one per line."""
-    entries = sorted(p.name for p in safe_path(path).iterdir())
+    entries = sorted(p.name for p in safe_path(path).iterdir() if p.name != ".git")
     return "\n".join(entries)
 
 
@@ -53,7 +55,7 @@ def grep(query: str, path: str) -> str:
     """Return lines containing `query' in files under `path`, as file:line: text."""
     matches = []
     for f in sorted(safe_path(path).rglob("*")):
-        if not f.is_file():
+        if not f.is_file() or ".git" in f.relative_to(ROOT).parts:
             continue
         try:
             lines = f.read_text(encoding="utf-8").splitlines()
@@ -69,7 +71,9 @@ def grep(query: str, path: str) -> str:
 def repo_map(path: str) -> str:
     """Outline of Python files: classes and functions with line numbers. `path` may be a directory or one .py file."""
     target = safe_path(path)
-    files = [target] if target.is_file() else sorted(target.rglob("*.py"))
+    files = [target] if target.is_file() else sorted(
+        f for f in target.rglob("*.py") if ".git" not in f.relative_to(ROOT).parts
+    )
     out = []
     for f in files:
         rel = f.relative_to(ROOT).as_posix()

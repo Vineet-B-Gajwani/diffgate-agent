@@ -9,6 +9,7 @@ from langgraph.types import Command, interrupt
 from pydantic import BaseModel
 
 from agent import MODEL, client, run_agent
+from repo import clear_workspace, clone, commit, diff, discard, git, new_branch
 from tools import ROOT, run_tool, safe_path
 
 MAX_ATTEMPTS = 3
@@ -48,21 +49,12 @@ class State(TypedDict):
     plan_ok: bool
     plan_files: list[str]
 
-
 def workspace_diff(original_dir: str) -> str:
-    lines = []
-    for f in sorted(Path(original_dir).iterdir()):
-        before = f.read_text(encoding="utf-8").splitlines()
-        after = (ROOT / f.name).read_text(encoding="utf-8").splitlines()
-        lines.extend(difflib.unified_diff(before, after, f"original/{f.name}", f"new/{f.name}", lineterm=""))
-    return "\n".join(lines) or "(no changes)"
+    return diff() or "(no changes)"
 
 def changed_files(original_dir: str) -> list[str]:
-    out = []
-    for f in sorted(Path(original_dir).iterdir()):
-        if f.read_text(encoding="utf-8") != (ROOT / f.name).read_text(encoding="utf-8"):
-            out.append(f.name)
-    return out
+    git("add", "-A")
+    return git("diff", "--cached", "--name-only").splitlines()
 
 def planner(state: State) -> dict:
     outline = run_tool("repo_map", {"path": "."})
@@ -153,7 +145,12 @@ def human(state: State) -> dict:
         "attempts": state["attempts"],
     })
     if answer["accept"]:
+        if diff():
+            sha = commit(f"DevPilot: {state['task'][:60]}")
+            print(f"--- committed {sha} ---")
         return {"decision": "accepted"}
+    discard()
+    print("--- changes discarded ---")
     return {
         "decision": "rejected",
         "feedback": f"The human reviewer rejected the change: {answer['note']}",
@@ -196,18 +193,30 @@ app = graph.compile(checkpointer=MemorySaver())
 
 
 if __name__ == "__main__":
+    import argparse
     import uuid
 
-    from run_evals import CASES, reset_workspace
+    parser = argparse.ArgumentParser()
+    parser.add_argument("repo", help="path or URL of the repo to work on")
+    parser.add_argument("task", help="what you want done")
+    parser.add_argument("--test", default="test_math.py", help="test file to run")
+    args = parser.parse_args()
 
-    case = CASES / "bug_present"
-    reset_workspace(case)
+    repo = args.repo
+    if Path(repo).exists():
+        repo = str(Path(repo).resolve())
+
+    clear_workspace()
+    clone(repo)
+    branch = "devpilot/" + uuid.uuid4().hex[:6]
+    new_branch(branch)
+    print(f"working on branch {branch}")
+
     config = {"configurable": {"thread_id": uuid.uuid4().hex}}
-
     result = app.invoke({
-        "task": "The tests in test_math.py fail. Find the bug and fix it.",
-        "test_file": "test_math.py",
-        "original_dir": str(case),
+        "task": args.task,
+        "test_file": args.test,
+        "original_dir": "",
         "attempts": 0,
         "tests_passed": False,
         "approved": False,
@@ -242,3 +251,4 @@ if __name__ == "__main__":
         result = app.invoke(Command(resume=resume), config)
 
     print("final:", {k: result[k] for k in ("attempts", "tests_passed", "approved", "decision")})
+    print(f"branch: {branch} (inside workspace/)")
