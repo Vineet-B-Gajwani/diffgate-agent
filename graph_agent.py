@@ -9,6 +9,7 @@ from langgraph.types import Command, interrupt
 from pydantic import BaseModel
 
 from agent import MODEL, client, run_agent
+from github import open_pr, push_branch
 from repo import clear_workspace, clone, commit, diff, discard, git, init_empty, new_branch
 from tools import ROOT, run_tool, safe_path
 
@@ -201,6 +202,7 @@ if __name__ == "__main__":
     parser.add_argument("repo", help="path or URL of the repo to work on")
     parser.add_argument("task", help="what you want done")
     parser.add_argument("--test", default="test_math.py", help="test file to run")
+    parser.add_argument("--pr", action="store_true", help="after accepting, push the branch and open a pull request")
     args = parser.parse_args()
 
     repo = args.repo
@@ -269,3 +271,8 @@ if __name__ == "__main__":
 
     print("final:", {k: result[k] for k in ("attempts", "tests_passed", "approved", "decision")})
     print(f"branch: {branch} (inside workspace/)")
+
+    if args.pr and result["decision"] == "accepted":
+        push_branch(branch)
+        url = open_pr(branch, f"DevPilot: {task[:60]}", f"Automated change by DevPilot.\n\nTask: {task}\n\nTests passed: {result['tests_passed']}\nReviewer approved: {result['approved']}")
+        print("pull request:", url)
