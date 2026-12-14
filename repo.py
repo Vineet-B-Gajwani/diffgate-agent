@@ -50,6 +50,11 @@ def init_empty() -> None:
     git("init", "-b", "main")
     git("commit", "--allow-empty", "-m", "initial")
 
+def install_web_check() -> None:
+    shutil.copy(Path(__file__).parent / "checks" / "web_check.py", ROOT / "web_check.py")
+    git("add", "-A")
+    git("commit", "-m", "add web check")
+    
 def diff() -> str:
     git("add", "-A")  # stage everything so new files show up in the diff
     return git("diff", "--cached")

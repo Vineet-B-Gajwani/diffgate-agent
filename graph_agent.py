@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 from agent import MODEL, client, run_agent
 from github import create_repo,open_pr, push_branch
-from repo import clear_workspace, clone, commit, diff, discard, git, init_empty, new_branch
+from repo import clear_workspace, clone, commit, diff, discard, git, init_empty,install_web_check, new_branch
 from tools import ROOT, run_tool, safe_path
 
 MAX_ATTEMPTS = 3
@@ -204,6 +204,7 @@ if __name__ == "__main__":
     parser.add_argument("task", help="what you want done")
     parser.add_argument("--test", default="test_math.py", help="test file to run")
     parser.add_argument("--pr", action="store_true", help="after accepting, push the branch and open a pull request")
+    parser.add_argument("--web", action="store_true", help="plain HTML/CSS/JS project: use the web checker as the test")
     parser.add_argument("--create-repo", metavar="NAME", help="with 'new': create a private GitHub repo with this name, push, and open a PR")
     args = parser.parse_args()
     if args.create_repo and args.repo != "new":
@@ -221,10 +222,19 @@ if __name__ == "__main__":
     if is_new:
         NEW_PROJECT = True
         init_empty()
-        task += (
-            f"\n\nThis is a new empty project. Create the code from scratch with write_file. "
-            f"Also create {args.test} with plain assert tests that print 'all tests passed' at the end."
-        )
+        if args.web:
+            install_web_check()
+            args.test = "web_check.py"
+            task += (
+                "\n\nThis is a new plain HTML, CSS and JavaScript project. Use only plain HTML, CSS and JS, no frameworks or build tools. "
+                "Create index.html, style.css and script.js with write_file. Link the CSS and JS from index.html, and give the page a <title>. "
+                "A checker named web_check.py will verify the files. Do not create or edit any Python files."
+            )
+        else:
+            task += (
+                f"\n\nThis is a new empty project. Create the code from scratch with write_file. "
+                f"Also create {args.test} with plain assert tests that print 'all tests passed' at the end."
+            )
     else:
         if (Path(repo) / ".git").exists():
             dirty = subprocess.run(["git", "status", "--porcelain"], cwd=repo, capture_output=True, text=True).stdout.strip()
