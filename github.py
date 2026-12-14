@@ -38,7 +38,7 @@ def push_branch(branch: str, repo: str | None = None, token: str | None = None, 
     url = f"https://x-access-token:{token}@github.com/{repo}.git"
     refs = [f"{branch}:{branch}"] + (["main:main"] if include_main else [])
     try:
-        git("push", url, *refs)
+        git("-c","credential.helper=",push, url, *refs)
     except RuntimeError as e:
         raise RuntimeError(str(e).replace(token, "***")) from None
 
