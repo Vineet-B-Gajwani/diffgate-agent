@@ -1,0 +1,142 @@
+import Link from "next/link";
+import { Glow, Reveal, Tilt } from "./components/fx";
+
+const features = [
+  { icon: "🛡️", title: "Sandboxed execution", text: "Generated code runs in a throwaway Docker container: no network, capped memory and CPU, and a time limit." },
+  { icon: "🧭", title: "You approve the plan", text: "Before any file is touched, you see which files will change and why. Reject with a note and it re-plans." },
+  { icon: "🔍", title: "Independent reviewer", text: "A separate model call reads the diff and rejects test-gaming, special-casing and unrelated edits." },
+  { icon: "🌿", title: "Real git branches", text: "Work happens on a fresh branch of a clone. Accept commits it, reject discards it. Your repo stays untouched." },
+  { icon: "🚀", title: "Pull requests", text: "Push the branch and open a PR, or create a new private repo. Pushing is plain code behind your approval." },
+  { icon: "📊", title: "Measured, not guessed", text: "An eval harness runs the agent on fixed tasks and counts passes, so every change is judged by a number." },
+];
+
+const steps = [
+  { n: "1", title: "Describe", text: "Point it at a repo, or start a new project, and say what you want." },
+  { n: "2", title: "Plan", text: "A planner proposes the files and steps. You approve." },
+  { n: "3", title: "Build", text: "The agent searches, edits and writes files with fenced tools." },
+  { n: "4", title: "Verify", text: "Tests run in the sandbox. A reviewer checks the diff." },
+  { n: "5", title: "Approve", text: "You read the diff. Accept commits, reject discards." },
+];
+
+const lines = [
+  ["t-dim", "$ devpilot ../my-repo \"fix the failing tests\""],
+  ["t-blue", "planner        plan ready, waiting for you"],
+  ["t-green", "approve_plan   approved"],
+  ["t-blue", "implement      editing files in workspace/"],
+  ["t-green", "test           passed in sandbox"],
+  ["t-green", "review         approved"],
+  ["t-amber", "human          diff ready. Accept?"],
+];
+
+export default function Landing() {
+  return (
+    <div className="landing">
+      <section className="hero">
+        <Reveal>
+          <div className="pill">
+            <span className="dot" /> Plan · Build · Test · Review · You decide
+          </div>
+        </Reveal>
+        <Reveal delay={0.08}>
+          <h1>
+            Ship code.
+            <br />
+            <span className="grad">Not surprises.</span>
+          </h1>
+        </Reveal>
+        <Reveal delay={0.16}>
+          <p className="lead">
+            DevPilot is an AI software engineer. Give it a repo and a task: it plans, codes, tests in a sandbox
+            and reviews itself. Nothing lands until you say so.
+          </p>
+        </Reveal>
+        <Reveal delay={0.24}>
+          <div className="cta">
+            <Link href="/app" className="btn btn-primary">
+              Open the workspace
+            </Link>
+            <a href="#how" className="btn btn-ghost">
+              See how it works
+            </a>
+          </div>
+        </Reveal>
+
+        <Tilt max={9} className="scene">
+          <div className="terminal">
+            <div className="term-bar">
+              <i />
+              <i />
+              <i />
+              <span>illustrative run</span>
+            </div>
+            <div className="term-body">
+              {lines.map(([cls, text], i) => (
+                <div key={i} className={`ln-t ${cls}`} style={{ animationDelay: `${0.6 + i * 0.45}s` }}>
+                  {text}
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="float f1">✓ tests passed in sandbox</div>
+          <div className="float f2">reviewer approved</div>
+          <div className="float f3">+2 −1 · 1 file</div>
+        </Tilt>
+      </section>
+
+      <section className="strip">
+        <div><b>2</b><span>approval gates</span></div>
+        <div><b>0</b><span>network in the sandbox</span></div>
+        <div><b>1</b><span>branch per run</span></div>
+        <div><b>100%</b><span>diffs shown before commit</span></div>
+      </section>
+
+      <section id="how" className="section">
+        <Reveal>
+          <h2>How it works</h2>
+          <p className="section-sub">Five stages. The workflow lives in code, so the model can&apos;t skip a step.</p>
+        </Reveal>
+        <div className="steps">
+          {steps.map((s, i) => (
+            <Reveal key={s.n} delay={i * 0.07} className="rv-fill">
+              <Glow className="step">
+                <div className="step-n">{s.n}</div>
+                <h3>{s.title}</h3>
+                <p>{s.text}</p>
+              </Glow>
+            </Reveal>
+          ))}
+        </div>
+      </section>
+
+      <section id="features" className="section">
+        <Reveal>
+          <h2>Built to be trusted</h2>
+          <p className="section-sub">The model proposes. Code and you decide.</p>
+        </Reveal>
+        <div className="grid">
+          {features.map((f, i) => (
+            <Reveal key={f.title} delay={(i % 3) * 0.08} className="rv-fill">
+              <Glow className="feature">
+                <div className="icon">{f.icon}</div>
+                <h3>{f.title}</h3>
+                <p>{f.text}</p>
+              </Glow>
+            </Reveal>
+          ))}
+        </div>
+      </section>
+
+      <section className="section">
+        <Reveal>
+          <div className="cta-panel">
+            <h2>Try it on a small repo first</h2>
+            <p className="section-sub">Start a run, read the plan, read the diff, then decide.</p>
+            <Link href="/app" className="btn btn-primary">
+              Open the workspace
+            </Link>
+          </div>
+        </Reveal>
+      </section>
+    </div>
+  );
+}

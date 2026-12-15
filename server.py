@@ -1,0 +1,147 @@
+import threading
+import uuid
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from langgraph.types import Command
+from pydantic import BaseModel
+
+import graph_agent as ga
+from repo import clear_workspace, clone, init_empty, install_web_check, new_branch
+
+api = FastAPI(title="DevPilot")
+api.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+RUNS: dict[str, dict] = {}
+
+
+class StartRequest(BaseModel):
+    repo: str                      # a local path, a git URL, or "new"
+    task: str
+    test: str = "test_math.py"
+    web: bool = False
+
+
+class ResumeRequest(BaseModel):
+    accept: bool
+    note: str = ""
+
+
+def busy() -> bool:
+    return any(r["status"] in ("running", "waiting") for r in RUNS.values())
+
+
+def prepare(req: StartRequest) -> tuple[str, str, str]:
+    """Same setup the CLI does: fresh workspace, repo or empty project, new branch."""
+    task, test = req.task, req.test
+    clear_workspace()
+    ga.NEW_PROJECT = req.repo == "new"
+    if ga.NEW_PROJECT:
+        init_empty()
+        if req.web:
+            install_web_check()
+            test = "web_check.py"
+            task += (
+                "\n\nThis is a new plain HTML, CSS and JavaScript project. Use only plain HTML, CSS and JS, "
+                "no frameworks or build tools. Create index.html, style.css and script.js with write_file. "
+                "Link the CSS and JS from index.html, and give the page a <title>. "
+                "A checker named web_check.py will verify the files. Do not create or edit any Python files."
+            )
+        else:
+            task += (
+                f"\n\nThis is a new empty project. Create the code from scratch with write_file. "
+                f"Also create {test} with plain assert tests that print 'all tests passed' at the end."
+            )
+    else:
+        repo = str(Path(req.repo).resolve()) if Path(req.repo).exists() else req.repo
+        clone(repo)
+    branch = "devpilot/" + uuid.uuid4().hex[:6]
+    new_branch(branch)
+    return task, test, branch
+
+
+def drive(run: dict, graph_input) -> None:
+    """Runs in a background thread: push the graph forward until it pauses or finishes."""
+    run["status"] = "running"
+    run["interrupt"] = None
+    try:
+        for chunk in ga.app.stream(graph_input, run["config"], stream_mode="updates"):
+            for node in chunk:
+                if node != "__interrupt__":
+                    run["events"].append(node)
+        snap = ga.app.get_state(run["config"])
+        pending = [i.value for t in snap.tasks for i in t.interrupts]
+        if pending:
+            run["interrupt"] = pending[0]
+            run["status"] = "waiting"
+        else:
+            keys = ("attempts", "tests_passed", "approved", "decision")
+            run["result"] = {k: snap.values.get(k) for k in keys}
+            run["status"] = "done"
+    except Exception as e:
+        run["error"] = f"{type(e).__name__}: {e}"
+        run["status"] = "error"
+
+
+@api.post("/runs")
+def start_run(req: StartRequest):
+    if busy():
+        raise HTTPException(409, "another run is active; the workspace is shared")
+    try:
+        task, test, branch = prepare(req)
+    except Exception as e:
+        raise HTTPException(400, f"could not set up the repo: {e}")
+    run_id = uuid.uuid4().hex[:8]
+    run = {
+        "status": "running", "events": [], "interrupt": None, "result": None,
+        "error": None, "branch": branch,
+        "config": {"configurable": {"thread_id": run_id}},
+    }
+    RUNS[run_id] = run
+    initial = {
+        "task": task, "test_file": test, "original_dir": "", "attempts": 0,
+        "tests_passed": False, "approved": False, "feedback": "", "decision": "",
+        "plan": "", "plan_ok": False, "plan_files": [],
+    }
+    threading.Thread(target=drive, args=(run, initial), daemon=True).start()
+    return {"run_id": run_id, "branch": branch}
+
+
+@api.get("/runs/{run_id}")
+def get_run(run_id: str):
+    run = RUNS.get(run_id)
+    if not run:
+        raise HTTPException(404, "unknown run")
+    return {k: run[k] for k in ("status", "events", "interrupt", "result", "error", "branch")}
+
+@api.get("/runs")
+def list_runs():
+    return {rid: r["status"] for rid, r in RUNS.items()}
+
+
+@api.post("/runs/reset")
+def reset_runs():
+    """Mark runs that are waiting for an answer as abandoned, so a new run can start."""
+    n = 0
+    for r in RUNS.values():
+        if r["status"] == "waiting":
+            r["status"] = "abandoned"
+            n += 1
+    return {"abandoned": n}
+
+@api.post("/runs/{run_id}/resume")
+def resume_run(run_id: str, req: ResumeRequest):
+    run = RUNS.get(run_id)
+    if not run:
+        raise HTTPException(404, "unknown run")
+    if run["status"] != "waiting":
+        raise HTTPException(409, f"run is {run['status']}, not waiting for an answer")
+    answer = {"accept": req.accept, "note": req.note}
+    run["status"]="running"
+    threading.Thread(target=drive, args=(run, Command(resume=answer)), daemon=True).start()
+    return {"ok": True}
