@@ -6,7 +6,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from langgraph.types import Command
 from pydantic import BaseModel
-
+import agent as agent_mod
 import graph_agent as ga
 from repo import clear_workspace, clone, init_empty, install_web_check, new_branch
 
@@ -69,6 +69,7 @@ def drive(run: dict, graph_input) -> None:
     """Runs in a background thread: push the graph forward until it pauses or finishes."""
     run["status"] = "running"
     run["interrupt"] = None
+    agent_mod.EVENT_SINK = run["log"].append
     try:
         for chunk in ga.app.stream(graph_input, run["config"], stream_mode="updates"):
             for node in chunk:
@@ -98,7 +99,7 @@ def start_run(req: StartRequest):
         raise HTTPException(400, f"could not set up the repo: {e}")
     run_id = uuid.uuid4().hex[:8]
     run = {
-        "status": "running", "events": [], "interrupt": None, "result": None,
+        "status": "running", "events": [], "log": [], "interrupt": None, "result": None,
         "error": None, "branch": branch,
         "config": {"configurable": {"thread_id": run_id}},
     }
@@ -117,7 +118,7 @@ def get_run(run_id: str):
     run = RUNS.get(run_id)
     if not run:
         raise HTTPException(404, "unknown run")
-    return {k: run[k] for k in ("status", "events", "interrupt", "result", "error", "branch")}
+    return {k: run[k] for k in ("status", "events", "log", "interrupt", "result", "error", "branch")}
 
 @api.get("/runs")
 def list_runs():

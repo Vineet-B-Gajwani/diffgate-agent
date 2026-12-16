@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const API = "http://127.0.0.1:8000";
 
@@ -31,6 +31,7 @@ type Run = {
   result: Record<string, unknown> | null;
   error: string | null;
   branch: string;
+  log: { t: string; kind: string; text: string }[];
 };
 
 type Row = { kind: "add" | "del" | "ctx" | "hunk"; text: string; o?: number; n?: number };
@@ -173,6 +174,11 @@ export default function Workspace() {
   const [run, setRun] = useState<Run | null>(null);
   const [note, setNote] = useState("");
   const [msg, setMsg] = useState("");
+  const logRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
+  }, [run?.log?.length]);
 
   useEffect(() => {
     if (!runId) return;
@@ -299,9 +305,22 @@ export default function Workspace() {
         </motion.div>
       )}
 
-      {run?.status === "running" && (
-        <div className="working">
-          <span className="shimmer" /> The agent is working. Tool-by-tool logs are in the server terminal.
+      {run && run.log?.length > 0 && (
+        <div className="livelog">
+          <div className="livelog-head">
+            {run.status === "running" && <span className="shimmer" />}
+            <span>Live activity</span>
+            <span className="meta">{run.log.length} events</span>
+          </div>
+          <div className="livelog-body" ref={logRef}>
+            {run.log.map((l, i) => (
+              <div key={i} className={`ll ${l.kind}`}>
+                <span className="ll-t">{l.t}</span>
+                <span className="ll-k">{l.kind}</span>
+                <span className="ll-x">{l.text}</span>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

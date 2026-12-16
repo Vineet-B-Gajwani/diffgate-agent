@@ -18,6 +18,11 @@ client = OpenAI(
 
 MODEL = "openai/gpt-oss-20b"   # swap to "openai/gpt-oss-120b" to compare
 MAX_STEPS = 15
+EVENT_SINK = None  # the server sets this to a function that receives log lines
+
+def emit(kind: str, text: str) -> None:
+    if EVENT_SINK is not None:
+        EVENT_SINK({"t": time.strftime("%H:%M:%S"), "kind": kind, "text": text})
 
 SYSTEM_PROMPT = """You are a coding assistant. Use tools to inspect and edit files in the workspace.
 You can run Python files with run_python to verify your work.
@@ -47,6 +52,7 @@ def run_agent(task: str) -> str:
             )
         except openai.BadRequestError as e:
             print(f"[step {step}] API rejected the request: {str(e)[:350]}")
+            emit("warn", "model sent an invalid tool call, retrying")
             messages.append({
                 "role": "user",
                 "content": "Your last tool call was invalid. Use only the tools in the provided list, with their exact parameter names.",
@@ -54,6 +60,7 @@ def run_agent(task: str) -> str:
             continue
         except openai.RateLimitError:
             print(f"[step {step}] rate limited, waiting 30s")
+            emit("warn", "rate limited, waiting 30s")
             time.sleep(30)
             continue
 
@@ -71,6 +78,7 @@ def run_agent(task: str) -> str:
             else:
                 result = run_tool(call.function.name, args)
             print(f"[step {step}] {call.function.name}({call.function.arguments}) -> {result[:80]!r}")
+            emit("tool", f"{call.function.name}({call.function.arguments[:140]}) -> {result[:140]!r}")
             messages.append({
                 "role": "tool",
                 "tool_call_id": call.id,

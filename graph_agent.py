@@ -9,7 +9,7 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import Command, interrupt
 from pydantic import BaseModel
 
-from agent import MODEL, client, run_agent
+from agent import MODEL, client,emit, run_agent
 from github import create_repo,open_pr, push_branch
 from repo import clear_workspace, clone, commit, diff, discard, git, init_empty,install_web_check, new_branch
 from tools import ROOT, run_tool, safe_path
@@ -106,6 +106,7 @@ def implement(state: State) -> dict:
     if state["feedback"]:
         task += f"\n\nYour previous attempt was not accepted:\n{state['feedback']}\nTry again."
     print(f"--- implement (attempt {state['attempts'] + 1}) ---")
+    emit("stage", f"implement: attempt {state['attempts'] + 1}")
     run_agent(task)
     return {"attempts": state["attempts"] + 1}
 
@@ -114,6 +115,7 @@ def test(state: State) -> dict:
     out = run_tool("run_python", {"path": state["test_file"]})
     passed = out.startswith("exit code 0")
     print(f"--- test -> {'PASS' if passed else 'FAIL'} ---")
+    emit("pass" if passed else "fail", f"tests {'passed' if passed else 'failed'} in sandbox")
     extra = [f for f in changed_files(state["original_dir"]) if state["plan_files"] and not NEW_PROJECT and f not in state["plan_files"]]
     if passed and extra:
         print(f"--- plan violation: changed files not in the plan: {extra} ---")
@@ -137,6 +139,7 @@ def review(state: State) -> dict:
     except Exception as e:
         verdict = Verdict(approve=False, reason=f"Reviewer output could not be parsed: {e}")
     print(f"--- review -> {'APPROVE' if verdict.approve else 'REJECT'}: {verdict.reason} ---")
+    emit("pass" if verdict.approve else "fail", f"reviewer {'approved' if verdict.approve else 'rejected'}: {verdict.reason}")
     return {"approved": verdict.approve, "feedback": "" if verdict.approve else f"Reviewer rejected: {verdict.reason}"}
 
 def human(state: State) -> dict:
