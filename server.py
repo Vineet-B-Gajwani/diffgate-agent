@@ -8,8 +8,10 @@ from langgraph.types import Command
 from pydantic import BaseModel
 import agent as agent_mod
 import graph_agent as ga
+import store
 from repo import clear_workspace, clone, init_empty, install_web_check, new_branch
 
+store.init()
 api = FastAPI(title="DevPilot")
 api.add_middleware(
     CORSMiddleware,
@@ -18,7 +20,10 @@ api.add_middleware(
     allow_headers=["*"],
 )
 RUNS: dict[str, dict] = {}
-
+for _r in store.load_all():
+    if _r["status"] in ("running", "waiting"):
+        _r["status"] = "interrupted"  # the server restarted, so these can't continue
+    RUNS[_r["id"]] = _r
 
 class StartRequest(BaseModel):
     repo: str                      # a local path, a git URL, or "new"
@@ -87,6 +92,8 @@ def drive(run: dict, graph_input) -> None:
     except Exception as e:
         run["error"] = f"{type(e).__name__}: {e}"
         run["status"] = "error"
+    finally:
+        store.save(run)
 
 
 @api.post("/runs")
@@ -99,11 +106,13 @@ def start_run(req: StartRequest):
         raise HTTPException(400, f"could not set up the repo: {e}")
     run_id = uuid.uuid4().hex[:8]
     run = {
+        "id": run_id, "created": time.time(), "task": req.task, "repo": req.repo,
         "status": "running", "events": [], "log": [], "interrupt": None, "result": None,
         "error": None, "branch": branch,
         "config": {"configurable": {"thread_id": run_id}},
     }
     RUNS[run_id] = run
+    store.save(run)
     initial = {
         "task": task, "test_file": test, "original_dir": "", "attempts": 0,
         "tests_passed": False, "approved": False, "feedback": "", "decision": "",
@@ -122,8 +131,11 @@ def get_run(run_id: str):
 
 @api.get("/runs")
 def list_runs():
-    return {rid: r["status"] for rid, r in RUNS.items()}
-
+    rows = sorted(RUNS.values(), key=lambda r: r.get("created") or 0, reverse=True)
+    return [
+        {k: r.get(k) for k in ("id", "task", "repo", "branch", "status", "created")}
+        for r in rows
+    ]
 
 @api.post("/runs/reset")
 def reset_runs():

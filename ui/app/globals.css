@@ -185,3 +185,9 @@ pre { background: #0b0d12; border: 1px solid var(--line); border-radius: 10px; p
 .ll.pass .ll-k, .ll.pass .ll-x { color: var(--green); }
 .ll.fail .ll-k, .ll.fail .ll-x { color: #f87171; }
 .ll.warn .ll-k, .ll.warn .ll-x { color: var(--amber); }
+
+.interrupted { background: #6b21a8; }
+.history { margin-top: 16px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #0b0d12; }
+.hist { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 14px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--text); cursor: pointer; text-align: left; }
+.hist:hover, .hist.cur { background: rgba(99,102,241,0.12); }
+.hist-task { flex: 1; font-size: 14px; }

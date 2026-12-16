@@ -174,7 +174,21 @@ export default function Workspace() {
   const [run, setRun] = useState<Run | null>(null);
   const [note, setNote] = useState("");
   const [msg, setMsg] = useState("");
-  const logRef = useRef<HTMLDivElement>(null);
+    const logRef = useRef<HTMLDivElement>(null);
+  const [history, setHistory] = useState<
+    { id: string; task: string; repo: string; status: string; branch: string; created: number }[]
+  >([]);
+
+  async function loadHistory() {
+    try {
+      const r = await fetch(`${API}/runs`);
+      if (r.ok) setHistory(await r.json());
+    } catch {}
+  }
+
+  useEffect(() => {
+    loadHistory();
+  }, [runId, run?.status]);
 
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
@@ -321,6 +335,26 @@ export default function Workspace() {
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+            {history.length > 0 && (
+        <div className="history">
+          <div className="livelog-head">Past runs</div>
+          {history.slice(0, 8).map((h) => (
+            <button
+              key={h.id}
+              className={`hist ${h.id === runId ? "cur" : ""}`}
+              onClick={() => {
+                setRun(null);
+                setRunId(h.id);
+              }}
+            >
+              <span className={`badge ${h.status}`}>{h.status}</span>
+              <span className="hist-task">{h.task.slice(0, 70)}</span>
+              <span className="meta">{new Date(h.created * 1000).toLocaleString()}</span>
+            </button>
+          ))}
         </div>
       )}
 
