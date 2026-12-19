@@ -1,3 +1,4 @@
+import queue
 import threading
 import uuid
 from pathlib import Path
@@ -21,7 +22,7 @@ api.add_middleware(
 )
 RUNS: dict[str, dict] = {}
 for _r in store.load_all():
-    if _r["status"] in ("running", "waiting"):
+    if _r["status"] in ("queued", "running", "waiting"):
         _r["status"] = "interrupted"  # the server restarted, so these can't continue
     RUNS[_r["id"]] = _r
 
@@ -37,8 +38,8 @@ class ResumeRequest(BaseModel):
     note: str = ""
 
 
-def busy() -> bool:
-    return any(r["status"] in ("running", "waiting") for r in RUNS.values())
+JOBS: "queue.Queue[str]" = queue.Queue()   # run ids waiting for the workspace
+REQS: dict[str, StartRequest] = {}         # the request for each queued run
 
 
 def prepare(req: StartRequest) -> tuple[str, str, str]:
@@ -96,30 +97,50 @@ def drive(run: dict, graph_input) -> None:
         store.save(run)
 
 
+def worker() -> None:
+    """The only thread that starts runs, so two runs can never share the workspace."""
+    while True:
+        run_id = JOBS.get()
+        run = RUNS[run_id]
+        req = REQS.pop(run_id, None)
+        if run["status"] != "queued" or req is None:
+            continue
+        try:
+            task, test, branch = prepare(req)
+        except Exception as e:
+            run["error"] = f"could not set up the repo: {e}"
+            run["status"] = "error"
+            store.save(run)
+            continue
+        run["branch"] = branch
+        initial = {
+            "task": task, "test_file": test, "original_dir": "", "attempts": 0,
+            "tests_passed": False, "approved": False, "feedback": "", "decision": "",
+            "plan": "", "plan_ok": False, "plan_files": [],
+        }
+        drive(run, initial)
+        # a run that is waiting for you still owns the workspace; hold the line until it ends
+        while run["status"] in ("running", "waiting"):
+            time.sleep(0.5)
+
+
+threading.Thread(target=worker, daemon=True).start()
+
+
 @api.post("/runs")
 def start_run(req: StartRequest):
-    if busy():
-        raise HTTPException(409, "another run is active; the workspace is shared")
-    try:
-        task, test, branch = prepare(req)
-    except Exception as e:
-        raise HTTPException(400, f"could not set up the repo: {e}")
     run_id = uuid.uuid4().hex[:8]
     run = {
         "id": run_id, "created": time.time(), "task": req.task, "repo": req.repo,
-        "status": "running", "events": [], "log": [], "interrupt": None, "result": None,
-        "error": None, "branch": branch,
+        "status": "queued", "events": [], "log": [], "interrupt": None, "result": None,
+        "error": None, "branch": "",
         "config": {"configurable": {"thread_id": run_id}},
     }
     RUNS[run_id] = run
+    REQS[run_id] = req
     store.save(run)
-    initial = {
-        "task": task, "test_file": test, "original_dir": "", "attempts": 0,
-        "tests_passed": False, "approved": False, "feedback": "", "decision": "",
-        "plan": "", "plan_ok": False, "plan_files": [],
-    }
-    threading.Thread(target=drive, args=(run, initial), daemon=True).start()
-    return {"run_id": run_id, "branch": branch}
+    JOBS.put(run_id)
+    return {"run_id": run_id}
 
 
 @api.get("/runs/{run_id}")
@@ -127,7 +148,15 @@ def get_run(run_id: str):
     run = RUNS.get(run_id)
     if not run:
         raise HTTPException(404, "unknown run")
-    return {k: run[k] for k in ("status", "events", "log", "interrupt", "result", "error", "branch")}
+    position = 0
+    if run["status"] == "queued":
+        position = 1 + sum(
+            1 for r in RUNS.values()
+            if r["status"] == "queued" and (r.get("created") or 0) < (run.get("created") or 0)
+        )
+    out = {k: run[k] for k in ("status", "events", "log", "interrupt", "result", "error", "branch")}
+    out["position"] = position
+    return out
 
 @api.get("/runs")
 def list_runs():

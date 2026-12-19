@@ -191,3 +191,6 @@ pre { background: #0b0d12; border: 1px solid var(--line); border-radius: 10px; p
 .hist { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 14px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--text); cursor: pointer; text-align: left; }
 .hist:hover, .hist.cur { background: rgba(99,102,241,0.12); }
 .hist-task { flex: 1; font-size: 14px; }
+
+.badge.queued { background: rgba(160, 160, 255, 0.15); color: #b9b9ff; }
+.badge.interrupted { background: rgba(255, 180, 80, 0.15); color: #ffc77a; }

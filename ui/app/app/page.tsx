@@ -25,7 +25,8 @@ type Interrupt = {
 };
 
 type Run = {
-  status: "running" | "waiting" | "done" | "error" | "abandoned";
+  status: "queued" | "running" | "waiting" | "done" | "error" | "abandoned" | "interrupted";
+  position?: number;
   events: string[];
   interrupt: Interrupt | null;
   result: Record<string, unknown> | null;
@@ -297,8 +298,8 @@ export default function Workspace() {
           <button className="ghost" onClick={clearStuck}>
             Clear stuck
           </button>
-          <button className="run" onClick={start} disabled={active}>
-            {active ? "Running…" : "Run →"}
+          <button className="run" onClick={start}>
+            {active || run?.status === "queued" ? "Queue →" : "Run →"}
           </button>
         </div>
         {msg && <div className="msg">{msg}</div>}
@@ -314,7 +315,11 @@ export default function Workspace() {
           ))}
           <div className="pipe-meta">
             <span className={`badge ${run.status}`}>{run.status}</span>
-            <span className="meta">{run.branch}</span>
+            {run.status === "queued" ? (
+              <span className="meta">position {run.position} in queue</span>
+            ) : (
+              <span className="meta">{run.branch}</span>
+            )}
           </div>
         </motion.div>
       )}
