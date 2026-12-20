@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
-
+import Logo from "../components/Logo";
 const API = "http://127.0.0.1:8000";
 
 const STAGES = [
@@ -405,9 +405,12 @@ export default function Workspace() {
         </div>
       )}
 
-            {history.length > 0 && (
+            {(
         <div className="history">
           <div className="livelog-head">Past runs</div>
+          {history.length === 0 && (
+            <p className="hist-empty">No runs yet. Your runs will show up here.</p>
+          )}
           {history.slice(0, 40).map((h) => (
             <button
               key={h.id}

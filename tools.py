@@ -108,7 +108,7 @@ def run_python(path: str) -> str:
     """Run a Python file in a locked-down Docker container and return its exit code and output."""
     p = safe_path(path)
     rel = p.relative_to(ROOT).as_posix()
-    name = f"devpilot-{uuid.uuid4().hex[:8]}"
+    name = f"diffgate-{uuid.uuid4().hex[:8]}"
     cmd = [
         "docker", "run", "--rm",
         "--name", name,

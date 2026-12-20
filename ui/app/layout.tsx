@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import "./globals.css";
-
+import Logo from "./components/Logo";
 export const metadata: Metadata = {
   title: "DiffGate: an AI software engineer you stay in control of",
   description:
@@ -16,8 +16,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <div className="bg-grid" aria-hidden />
         <header className="nav">
           <div className="nav-inner">
-            <Link href="/" className="logo">
-              <span className="logo-mark">▲</span> DiffGate
+            <Link href="/">
+              <Logo />
             </Link>
             <nav className="nav-links">
               <a href="/#how">How it works</a>

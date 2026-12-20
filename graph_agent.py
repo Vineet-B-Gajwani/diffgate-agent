@@ -250,9 +250,9 @@ if __name__ == "__main__":
         if (Path(repo) / ".git").exists():
             dirty = subprocess.run(["git", "status", "--porcelain"], cwd=repo, capture_output=True, text=True).stdout.strip()
             if dirty:
-                print("WARNING: that repo has uncommitted changes. DevPilot only sees committed files.")
+                print("WARNING: that repo has uncommitted changes. DiffGate only sees committed files.")
         clone(repo)
-    branch = "devpilot/" + uuid.uuid4().hex[:6]
+    branch = "diffgate/" + uuid.uuid4().hex[:6]
     new_branch(branch)
     print(f"working on branch {branch}")
 
@@ -304,5 +304,5 @@ if __name__ == "__main__":
             token = os.environ["GITHUB_ADMIN_TOKEN"]
             print("created repo:", target)
         push_branch(branch, target, token, include_main=bool(args.create_repo))
-        body = f"Automated change by DevPilot.\n\nTask: {task}\n\nTests passed: {result['tests_passed']}\nReviewer approved: {result['approved']}"
-        print("pull request:", open_pr(branch, f"DevPilot: {task[:60]}", body, target, token))
+        body = f"Automated change by DiffGate.\n\nTask: {task}\n\nTests passed: {result['tests_passed']}\nReviewer approved: {result['approved']}"
+        print("pull request:", open_pr(branch, f"DiffGate: {task[:60]}", body, target, token))

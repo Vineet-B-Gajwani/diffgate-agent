@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Glow, Magnetic, Reveal, ScrollBar, Spotlight, Tilt } from "./components/fx";
 import HeroScene from "./components/HeroScene";
-
+import Logo from "./components/Logo";
 const features = [
   { icon: "🛡️", title: "Sandboxed execution", text: "Generated code runs in a throwaway Docker container: no network, capped memory and CPU, and a time limit." },
   { icon: "🧭", title: "You approve the plan", text: "Before any file is touched, you see which files will change and why. Reject with a note and it re-plans." },
@@ -9,6 +9,15 @@ const features = [
   { icon: "🌿", title: "Real git branches", text: "Work happens on a fresh branch of a clone. Accept commits it, reject discards it. Your repo stays untouched." },
   { icon: "🚀", title: "Pull requests", text: "Push the branch and open a PR, or create a new private repo. Pushing is plain code behind your approval." },
   { icon: "📊", title: "Measured, not guessed", text: "An eval harness runs the agent on fixed tasks and counts passes, so every change is judged by a number." },
+];
+
+const claims = [
+  { old: "Generated code runs on your machine.", now: "Generated code runs in a throwaway Docker container: no network, 256 MB of memory, a 20-second limit." },
+  { old: "The agent starts editing and tells you afterwards.", now: "You approve a plan first: which files will change and why, before any file is touched." },
+  { old: "The tests pass, so it ships.", now: "A separate reviewer reads the diff and rejects special-cased answers and unrelated edits." },
+  { old: "Changes land in your repo as they happen.", now: "Work happens on a fresh branch of a clone. Accept commits it. Reject discards it." },
+  { old: "The model decides when to push.", now: "Pushing and opening a pull request are plain code behind your click, never a model tool." },
+  { old: "It seemed to work on my example.", now: "An eval harness runs the agent on fixed tasks and counts passes, so a change is judged by a number." },
 ];
 
 const steps = [
@@ -116,20 +125,21 @@ export default function Landing() {
         </div>
       </section>
 
-      <section id="features" className="section">
-        <Reveal>
-          <h2>Built to be trusted</h2>
-          <p className="section-sub">The model proposes. Code and you decide.</p>
-        </Reveal>
-        <div className="grid">
-          {features.map((f, i) => (
-            <Reveal key={f.title} delay={(i % 3) * 0.08} className="rv-fill">
-              <Glow className="feature">
-                <div className="icon">{f.icon}</div>
-                <h3>{f.title}</h3>
-                <p>{f.text}</p>
-              </Glow>
-            </Reveal>
+      <section id="features" className="section proof">
+        <h2>Nothing ships unread.</h2>
+        <p className="section-sub">Six guarantees, each enforced by code instead of by the prompt.</p>
+        <div className="diff-sheet">
+          {claims.map((c) => (
+            <div key={c.old} className="claim">
+              <div className="dl del">
+                <span className="sign">−</span>
+                <span>{c.old}</span>
+              </div>
+              <div className="dl add">
+                <span className="sign">+</span>
+                <span>{c.now}</span>
+              </div>
+            </div>
           ))}
         </div>
       </section>

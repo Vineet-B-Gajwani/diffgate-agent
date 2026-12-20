@@ -75,7 +75,7 @@ if __name__ == "__main__":
     src = str(Path("../throwaway").resolve())
     clear_workspace()
     clone(src)
-    new_branch("devpilot/fix-add")
+    new_branch("diffgate/fix-add")
     (ROOT / "math_utils.py").write_text("def add(a, b):\n    return a + b\n", encoding="utf-8")
     print("DIFF:\n" + diff())
     print("commit:", commit("fix add"))
