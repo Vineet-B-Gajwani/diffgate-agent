@@ -3,10 +3,13 @@ import json
 import os
 from pathlib import Path
 from typing import TypedDict
-
+import openai
 from langgraph.graph import END, START, StateGraph
-from langgraph.checkpoint.memory import MemorySaver
+import sqlite3
+
+from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.types import Command, interrupt
+from openai import BadRequestError
 from pydantic import BaseModel
 
 from agent import MODEL, client,emit, run_agent
@@ -18,13 +21,13 @@ MAX_ATTEMPTS = 3
 NEW_PROJECT= False
 
 REVIEW_PROMPT = """You are a strict code reviewer. You get a task and a diff of the changes made to satisfy it.
-Reply with JSON only: {"approve": true or false, "reason": "one or two sentences"}.
+Reply with JSON only: {"approve": true or false, "reason": "one or two sentences"}. You have no tools; never call a tool.
 Reject if the change: special-cases inputs, hardcodes values to make tests pass, edits things unrelated to the task,
 or does not match the intent of the task (for example, 'fix addition' must leave addition as real addition).
 If the tests seem to demand behaviour that contradicts the task, reject and say the tests may be wrong."""
 
 PLAN_PROMPT = """You are a software planner. You get a task and an outline of the repository.
-Reply with JSON only: {"files_to_change": ["file.py"], "steps": ["short step", "..."], "risk": "one sentence"}.
+Reply with JSON only: {"files_to_change": ["file.py"], "steps": ["short step", "..."], "risk": "one sentence"}. You have no tools; never call a tool.
 Use at most 4 steps. Only list files that appear in the outline, unless the repository is empty or the task asks for new files; then list the new files to create. Do not write code.
 Plan only what the task asks for. Do not add type hints, docstrings, validation or refactors unless the task asks for them."""
 
@@ -59,21 +62,33 @@ def changed_files(original_dir: str) -> list[str]:
     git("add", "-A")
     return git("diff", "--cached", "--name-only").splitlines()
 
+def chat_json(system: str, user: str) -> str:
+    """One JSON-only model call. gpt-oss sometimes tries to call a tool anyway and Groq answers 400; retry."""
+    nudge = ""
+    for _ in range(3):
+        try:
+            response = client.chat.completions.create(
+                model=MODEL,
+                messages=[
+                    {"role": "system", "content": system + nudge},
+                    {"role": "user", "content": user},
+                ],
+                temperature=0,
+                response_format={"type": "json_object"},
+            )
+            return response.choices[0].message.content
+        except BadRequestError:
+            nudge = "\n\nReply with the JSON object only. You have no tools. Never call a tool."
+    return "{}"  # fails validation below, which the callers already handle
+
+
 def planner(state: State) -> dict:
     outline = run_tool("repo_map", {"path": "."})
     files = run_tool("list_dir", {"path": "."})
-    response = client.chat.completions.create(
-        model=MODEL,
-        messages=[
-            {"role": "system", "content": PLAN_PROMPT},
-            {"role": "user", "content": f"TASK:\n{state['task']}\n\nFILES:\n{files}\n\nOUTLINE:\n{outline}"},
-        ],
-        temperature=0,
-        response_format={"type": "json_object"},
-    )
+    content = chat_json(PLAN_PROMPT, f"TASK:\n{state['task']}\n\nFILES:\n{files}\n\nOUTLINE:\n{outline}")
     files: list[str] = []
     try:
-        p = Plan.model_validate_json(response.choices[0].message.content)
+        p = Plan.model_validate_json(content)
         missing = [f for f in p.files_to_change if not safe_path(f).is_file()]
         if missing and not NEW_PROJECT:
             raise ValueError(f"plan lists files that do not exist: {missing}")
@@ -125,17 +140,9 @@ def test(state: State) -> dict:
 
 def review(state: State) -> dict:
     diff = workspace_diff(state["original_dir"])
-    response = client.chat.completions.create(
-        model=MODEL,
-        messages=[
-            {"role": "system", "content": REVIEW_PROMPT},
-            {"role": "user", "content": f"TASK:\n{state['task']}\n\nDIFF:\n{diff}"},
-        ],
-        temperature=0,
-        response_format={"type": "json_object"},
-    )
+    content = chat_json(REVIEW_PROMPT, f"TASK:\n{state['task']}\n\nDIFF:\n{diff}")
     try:
-        verdict = Verdict.model_validate_json(response.choices[0].message.content)
+        verdict = Verdict.model_validate_json(content)
     except Exception as e:
         verdict = Verdict(approve=False, reason=f"Reviewer output could not be parsed: {e}")
     print(f"--- review -> {'APPROVE' if verdict.approve else 'REJECT'}: {verdict.reason} ---")
@@ -195,7 +202,8 @@ graph.add_edge("implement", "test")
 graph.add_conditional_edges("test", route_after_test, {"review": "review", "human": "human", "retry": "implement"})
 graph.add_conditional_edges("review", route_after_review, {"human": "human", "retry": "implement"})
 graph.add_conditional_edges("human", route_after_human, {"done": END, "retry": "implement"})
-app = graph.compile(checkpointer=MemorySaver())
+_conn = sqlite3.connect("checkpoints.db", check_same_thread=False)
+app = graph.compile(checkpointer=SqliteSaver(_conn))
 
 
 if __name__ == "__main__":

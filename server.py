@@ -22,8 +22,17 @@ api.add_middleware(
 )
 RUNS: dict[str, dict] = {}
 for _r in store.load_all():
-    if _r["status"] in ("queued", "running", "waiting"):
-        _r["status"] = "interrupted"  # the server restarted, so these can't continue
+    _r["config"] = {"configurable": {"thread_id": _r["id"]}}
+    if _r["status"] in ("queued", "running"):
+        _r["status"] = "interrupted"  # these were mid-flight; the thread died with the server
+    elif _r["status"] == "waiting":
+        # paused at an approval: the checkpoint holds everything needed to continue
+        _snap = ga.app.get_state(_r["config"])
+        _pending = [i.value for t in _snap.tasks for i in t.interrupts]
+        if _pending:
+            _r["interrupt"] = _pending[0]
+        else:
+            _r["status"] = "interrupted"
     RUNS[_r["id"]] = _r
 
 class StartRequest(BaseModel):
@@ -105,6 +114,9 @@ def worker() -> None:
         req = REQS.pop(run_id, None)
         if run["status"] != "queued" or req is None:
             continue
+        # a run restored as "waiting" after a restart also owns the workspace
+        while any(r["status"] in ("running", "waiting") for r in RUNS.values()):
+            time.sleep(0.5)
         try:
             task, test, branch = prepare(req)
         except Exception as e:
