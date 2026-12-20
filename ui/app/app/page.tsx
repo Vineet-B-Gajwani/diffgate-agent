@@ -14,6 +14,13 @@ const STAGES = [
   { id: "human", label: "Approve diff" },
 ];
 
+const EXAMPLES: { label: string; mode: "repo" | "new"; web: boolean; test: string; text: string }[] = [
+  { label: "Fix failing tests", mode: "repo", web: false, test: "test_math.py", text: "The tests in test_math.py fail. Find the bug and fix it." },
+  { label: "Add a function", mode: "repo", web: false, test: "test_math.py", text: "Add a function multiply(a, b) to math_utils.py and keep the existing tests passing." },
+  { label: "New: calculator", mode: "new", web: false, test: "test_calc.py", text: "Build calc.py with add, subtract, multiply and divide. Divide by zero must raise ValueError." },
+  { label: "New: portfolio page", mode: "new", web: true, test: "web_check.py", text: "Build a personal portfolio page with a hero, about, projects and contact section. Dark theme with a light/dark toggle button in script.js." },
+];
+
 type Interrupt = {
   kind?: string;
   plan?: string;
@@ -84,20 +91,21 @@ function parseDiff(text: string): FileDiff[] {
 
 function DiffView({ text }: { text: string }) {
   const files = parseDiff(text);
+  const [shut, setShut] = useState<Record<string, boolean>>({});
   if (!files.length) return <pre>{text || "(no changes)"}</pre>;
   return (
     <div>
       {files.map((f) => (
         <div key={f.name} className="file">
-          <div className="file-head">
+          <div className="file-head clickable" onClick={() => setShut((s) => ({ ...s, [f.name]: !s[f.name] }))}>
             <span>
-              {f.name} {f.isNew && <em className="newtag">new</em>}
+              {shut[f.name] ? "▸" : "▾"} {f.name} {f.isNew && <em className="newtag">new</em>}
             </span>
             <span>
               <b className="add">+{f.added}</b> <b className="del">−{f.removed}</b>
             </span>
           </div>
-          <div className="code">
+          <div className="code" style={{ display: shut[f.name] ? "none" : undefined }}>
             {f.rows.map((r, i) => (
               <div key={i} className={`ln ${r.kind}`}>
                 <span className="no">{r.o ?? ""}</span>
@@ -175,6 +183,7 @@ export default function Workspace() {
   const [run, setRun] = useState<Run | null>(null);
   const [note, setNote] = useState("");
   const [msg, setMsg] = useState("");
+  const [onlyKey, setOnlyKey] = useState(false);
     const logRef = useRef<HTMLDivElement>(null);
   const [history, setHistory] = useState<
     { id: string; task: string; repo: string; status: string; branch: string; created: number }[]
@@ -245,6 +254,26 @@ export default function Workspace() {
     setRun((r) => (r ? { ...r, status: "running", interrupt: null } : r));
   }
 
+    async function abandon() {
+    if (!runId) return;
+    const r = await fetch(`${API}/runs/${runId}/abandon`, { method: "POST" });
+    if (!r.ok) setMsg((await r.json()).detail ?? "Could not abandon this run.");
+    loadHistory();
+  }
+
+  async function removeRun(id: string) {
+    const r = await fetch(`${API}/runs/${id}`, { method: "DELETE" });
+    if (!r.ok) {
+      setMsg((await r.json()).detail ?? "Could not delete this run.");
+      return;
+    }
+    if (id === runId) {
+      setRunId(null);
+      setRun(null);
+    }
+    loadHistory();
+  }
+
   async function clearStuck() {
     const r = await fetch(`${API}/runs/reset`, { method: "POST" });
     const data = await r.json();
@@ -254,6 +283,7 @@ export default function Workspace() {
   const active = !!run && (run.status === "running" || run.status === "waiting");
   const irq = run?.interrupt;
   const states = stageStates(run);
+  const doneCount = STAGES.filter((s) => states[s.id] === "done").length;
   const waiting = run?.status === "waiting" && !!irq;
   const isPlan = irq?.kind === "plan";
 
@@ -273,9 +303,29 @@ export default function Workspace() {
           className="prompt"
           value={task}
           onChange={(e) => setTask(e.target.value)}
-          placeholder="What should DevPilot build or fix?"
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) start();
+          }}
+
+          placeholder="What should DiffGate build or fix?"
         />
 
+        <div className="examples">
+          {EXAMPLES.map((ex) => (
+            <button
+              key={ex.label}
+              className="example"
+              onClick={() => {
+                setMode(ex.mode);
+                setTask(ex.text);
+                setTest(ex.test);
+                setWeb(ex.web);
+              }}
+            >
+              {ex.label}
+            </button>
+          ))}
+        </div>
         <div className="controls">
           {mode === "repo" ? (
             <label className="pillfield">
@@ -295,9 +345,7 @@ export default function Workspace() {
             </label>
           )}
           <div className="spacer" />
-          <button className="ghost" onClick={clearStuck}>
-            Clear stuck
-          </button>
+          
           <button className="run" onClick={start}>
             {active || run?.status === "queued" ? "Queue →" : "Run →"}
           </button>
@@ -315,6 +363,11 @@ export default function Workspace() {
           ))}
           <div className="pipe-meta">
             <span className={`badge ${run.status}`}>{run.status}</span>
+            {(run.status === "waiting" || run.status === "queued") && (
+              <button className="chipbtn" style={{ marginLeft: 0 }} onClick={abandon}>
+                Abandon
+              </button>
+            )}
             {run.status === "queued" ? (
               <span className="meta">position {run.position} in queue</span>
             ) : (
@@ -324,15 +377,24 @@ export default function Workspace() {
         </motion.div>
       )}
 
+      {run && (
+        <div className="progress">
+          <i style={{ width: `${(doneCount / STAGES.length) * 100}%` }} />
+        </div>
+      )}
+
       {run && run.log?.length > 0 && (
         <div className="livelog">
           <div className="livelog-head">
             {run.status === "running" && <span className="shimmer" />}
             <span>Live activity</span>
             <span className="meta">{run.log.length} events</span>
+            <button className="chipbtn" onClick={() => setOnlyKey((v) => !v)}>
+              {onlyKey ? "Show tool calls" : "Hide tool calls"}
+            </button>
           </div>
           <div className="livelog-body" ref={logRef}>
-            {run.log.map((l, i) => (
+            {run.log.filter((l) => !onlyKey || l.kind !== "tool").map((l, i) => (
               <div key={i} className={`ll ${l.kind}`}>
                 <span className="ll-t">{l.t}</span>
                 <span className="ll-k">{l.kind}</span>
@@ -346,7 +408,7 @@ export default function Workspace() {
             {history.length > 0 && (
         <div className="history">
           <div className="livelog-head">Past runs</div>
-          {history.slice(0, 8).map((h) => (
+          {history.slice(0, 40).map((h) => (
             <button
               key={h.id}
               className={`hist ${h.id === runId ? "cur" : ""}`}
@@ -357,7 +419,20 @@ export default function Workspace() {
             >
               <span className={`badge ${h.status}`}>{h.status}</span>
               <span className="hist-task">{h.task.slice(0, 70)}</span>
-              <span className="meta">{new Date(h.created * 1000).toLocaleString()}</span>
+              <span className="meta">
+                {new Date(h.created * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+              </span>
+              <span
+                className="hist-x"
+                role="button"
+                title="Delete this run"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  removeRun(h.id);
+                }}
+              >
+                ×
+              </span>
             </button>
           ))}
         </div>
@@ -381,6 +456,9 @@ export default function Workspace() {
                 reviewer {irq?.approved ? "approved" : "rejected"}
               </span>
               <span className="meta">attempt {irq?.attempts}</span>
+              <button className="chipbtn" onClick={() => navigator.clipboard.writeText(irq?.diff ?? "")}>
+                Copy diff
+              </button>
             </div>
             {irq?.feedback && <div className="risk">{irq.feedback}</div>}
             <DiffView text={irq?.diff ?? ""} />

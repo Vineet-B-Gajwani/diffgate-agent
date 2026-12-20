@@ -159,7 +159,7 @@ def human(state: State) -> dict:
     })
     if answer["accept"]:
         if diff():
-            sha = commit(f"DevPilot: {state['task'][:60]}")
+            sha = commit(f"DiffGate: {state['task'][:60]}")
             print(f"--- committed {sha} ---")
         return {"decision": "accepted"}
     discard()

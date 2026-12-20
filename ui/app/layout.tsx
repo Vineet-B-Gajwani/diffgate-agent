@@ -3,9 +3,9 @@ import Link from "next/link";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "DevPilot: an AI software engineer you stay in control of",
+  title: "DiffGate: an AI software engineer you stay in control of",
   description:
-    "Give DevPilot a repo and a task. It plans, codes, tests in a sandbox and reviews itself. You approve every plan and every diff.",
+    "Give DiffGate a repo and a task. It plans, codes, tests in a sandbox and reviews itself. You approve every plan and every diff.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -17,7 +17,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <header className="nav">
           <div className="nav-inner">
             <Link href="/" className="logo">
-              <span className="logo-mark">▲</span> DevPilot
+              <span className="logo-mark">▲</span> DiffGate
             </Link>
             <nav className="nav-links">
               <a href="/#how">How it works</a>
@@ -31,7 +31,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {children}
         <footer className="footer">
           <div className="footer-inner">
-            <span>▲ DevPilot</span>
+            <span>▲ DiffGate</span>
             <span>Built with FastAPI, LangGraph, Docker and Next.js</span>
           </div>
         </footer>

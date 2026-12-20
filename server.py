@@ -13,7 +13,7 @@ import store
 from repo import clear_workspace, clone, init_empty, install_web_check, new_branch
 
 store.init()
-api = FastAPI(title="DevPilot")
+api = FastAPI(title="DiffGate")
 api.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
@@ -75,7 +75,7 @@ def prepare(req: StartRequest) -> tuple[str, str, str]:
     else:
         repo = str(Path(req.repo).resolve()) if Path(req.repo).exists() else req.repo
         clone(repo)
-    branch = "devpilot/" + uuid.uuid4().hex[:6]
+    branch = "diffgate/" + uuid.uuid4().hex[:6]
     new_branch(branch)
     return task, test, branch
 
@@ -177,6 +177,35 @@ def list_runs():
         {k: r.get(k) for k in ("id", "task", "repo", "branch", "status", "created")}
         for r in rows
     ]
+
+@api.post("/runs/{run_id}/abandon")
+def abandon_run(run_id: str):
+    run = RUNS.get(run_id)
+    if not run:
+        raise HTTPException(404, "unknown run")
+    if run["status"] not in ("queued", "waiting"):
+        raise HTTPException(409, f"run is {run['status']}; only queued or waiting runs can be abandoned")
+    run["status"] = "abandoned"
+    store.save(run)
+    return {"ok": True}
+
+
+@api.delete("/runs/{run_id}")
+def delete_run(run_id: str):
+    run = RUNS.get(run_id)
+    if not run:
+        raise HTTPException(404, "unknown run")
+    if run["status"] in ("queued", "running", "waiting"):
+        raise HTTPException(409, f"run is {run['status']}; abandon it first")
+    RUNS.pop(run_id, None)
+    REQS.pop(run_id, None)
+    store.delete(run_id)
+    try:
+        ga.app.checkpointer.delete_thread(run_id)
+    except Exception:
+        pass  # the saved checkpoint is only cleanup
+    return {"ok": True}
+
 
 @api.post("/runs/reset")
 def reset_runs():

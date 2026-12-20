@@ -29,3 +29,9 @@ def load_all() -> list[dict]:
     with _conn() as c:
         rows = c.execute("SELECT data FROM runs ORDER BY created").fetchall()
     return [json.loads(r[0]) for r in rows]
+
+
+
+def delete(run_id: str) -> None:
+    with _conn() as c:
+        c.execute("DELETE FROM runs WHERE id = ?", (run_id,))

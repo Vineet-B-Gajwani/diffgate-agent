@@ -194,3 +194,80 @@ pre { background: #0b0d12; border: 1px solid var(--line); border-radius: 10px; p
 
 .badge.queued { background: rgba(160, 160, 255, 0.15); color: #b9b9ff; }
 .badge.interrupted { background: rgba(255, 180, 80, 0.15); color: #ffc77a; }
+
+.hero { position: relative; isolation: isolate; }
+.hero-3d {
+  position: absolute; top: -40px; bottom: 0; left: 50%; width: 100vw; transform: translateX(-50%);
+  z-index: -1; pointer-events: none;
+  -webkit-mask-image: radial-gradient(ellipse 45% 50% at 50% 48%, transparent 55%, #000 100%);
+  mask-image: radial-gradient(ellipse 45% 50% at 50% 48%, transparent 55%, #000 100%);
+}
+.spotlight {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background: radial-gradient(520px circle at var(--sx, 50%) var(--sy, 30%), rgba(120, 130, 255, 0.1), transparent 60%);
+}
+.scrollbar {
+  position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 100;
+  transform-origin: 0 50%; background: linear-gradient(90deg, #6c7bff, #4ade80);
+}
+@media (prefers-reduced-motion: reduce) { .spotlight { display: none; } }
+
+.examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 2px; }
+.example {
+  font-size: 13px; padding: 6px 12px; border-radius: 999px; cursor: pointer; color: inherit;
+  border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.04);
+  transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
+}
+.example:hover { border-color: rgba(124, 140, 255, 0.6); background: rgba(124, 140, 255, 0.12); box-shadow: 0 0 18px rgba(124, 140, 255, 0.25); }
+
+.progress { height: 3px; border-radius: 3px; background: rgba(255, 255, 255, 0.07); overflow: hidden; margin: -6px 4px 14px; }
+.progress i {
+  display: block; height: 100%; background: linear-gradient(90deg, #6c7bff, #4ade80);
+  box-shadow: 0 0 12px rgba(108, 123, 255, 0.6); transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.chipbtn {
+  margin-left: auto; font-size: 12px; padding: 4px 10px; border-radius: 999px; cursor: pointer; color: inherit;
+  border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.05);
+}
+.chipbtn:hover { border-color: rgba(124, 140, 255, 0.6); }
+.file-head.clickable { cursor: pointer; user-select: none; }
+
+@keyframes nodepulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(108, 123, 255, 0.55); } 50% { box-shadow: 0 0 0 10px rgba(108, 123, 255, 0); } }
+.stage.active .node { animation: nodepulse 1.8s ease-in-out infinite; }
+@keyframes goodglow { 0%, 100% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.45); } 50% { box-shadow: 0 0 22px 2px rgba(74, 222, 128, 0.45); } }
+.dock .good { animation: goodglow 2.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .stage.active .node, .dock .good { animation: none; } }
+
+.hist-x {
+  margin-left: auto; width: 22px; height: 22px; display: grid; place-items: center;
+  border-radius: 6px; color: var(--dim); cursor: pointer; flex-shrink: 0;
+}
+.hist-x:hover { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+
+@media (min-width: 1280px) {
+  .app { max-width: 1300px; padding-left: 316px; }
+  .history {
+    position: fixed; top: 84px; left: max(20px, calc((100vw - 1300px) / 2 + 16px));
+    width: 280px; max-height: calc(100vh - 110px); overflow-y: auto; margin-top: 0; z-index: 10;
+  }
+  .hist { flex-wrap: wrap; gap: 4px 8px; padding: 10px 12px; }
+  .hist .hist-task { order: 3; flex-basis: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hist .meta { order: 2; font-size: 12px; }
+  .hist-x { order: 2; }
+  .dock { left: 300px; width: min(820px, calc(100% - 324px)); }
+}
+
+:root { color-scheme: dark; }
+
+* { scrollbar-width: thin; scrollbar-color: #3a4160 transparent; }
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #4b55a8, #2f3a6b);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, #6c7bff, #4a58b8); background-clip: padding-box; }
+*::-webkit-scrollbar-corner { background: transparent; }

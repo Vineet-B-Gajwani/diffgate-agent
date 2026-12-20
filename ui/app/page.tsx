@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Glow, Reveal, Tilt } from "./components/fx";
+import { Glow, Magnetic, Reveal, ScrollBar, Spotlight, Tilt } from "./components/fx";
+import HeroScene from "./components/HeroScene";
 
 const features = [
   { icon: "🛡️", title: "Sandboxed execution", text: "Generated code runs in a throwaway Docker container: no network, capped memory and CPU, and a time limit." },
@@ -19,7 +20,7 @@ const steps = [
 ];
 
 const lines = [
-  ["t-dim", "$ devpilot ../my-repo \"fix the failing tests\""],
+  ["t-dim", "$ diffgate ../my-repo \"fix the failing tests\""],
   ["t-blue", "planner        plan ready, waiting for you"],
   ["t-green", "approve_plan   approved"],
   ["t-blue", "implement      editing files in workspace/"],
@@ -31,7 +32,10 @@ const lines = [
 export default function Landing() {
   return (
     <div className="landing">
+      <ScrollBar />
+      <Spotlight />
       <section className="hero">
+        <HeroScene />
         <Reveal>
           <div className="pill">
             <span className="dot" /> Plan · Build · Test · Review · You decide
@@ -46,18 +50,22 @@ export default function Landing() {
         </Reveal>
         <Reveal delay={0.16}>
           <p className="lead">
-            DevPilot is an AI software engineer. Give it a repo and a task: it plans, codes, tests in a sandbox
+            DiffGate is an AI software engineer. Give it a repo and a task: it plans, codes, tests in a sandbox
             and reviews itself. Nothing lands until you say so.
           </p>
         </Reveal>
         <Reveal delay={0.24}>
           <div className="cta">
-            <Link href="/app" className="btn btn-primary">
-              Open the workspace
-            </Link>
-            <a href="#how" className="btn btn-ghost">
-              See how it works
-            </a>
+            <Magnetic>
+              <Link href="/app" className="btn btn-primary">
+                Open the workspace
+              </Link>
+            </Magnetic>
+            <Magnetic>
+              <a href="#how" className="btn btn-ghost">
+                See how it works
+              </a>
+            </Magnetic>
           </div>
         </Reveal>
 
