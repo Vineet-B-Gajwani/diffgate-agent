@@ -3,8 +3,10 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import Logo from "../components/Logo";
-const API = "http://127.0.0.1:8000";
+import { DEMO_BUILD, DEMO_BUILD_END, DEMO_DIFF, DEMO_DONE_EVENTS, DEMO_LOG_PLAN, DEMO_PLAN, DEMO_RESULT } from "./demo";
 
+const DEMO = process.env.NEXT_PUBLIC_DEMO === "1";
+const API = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
 const STAGES = [
   { id: "planner", label: "Plan" },
   { id: "approve_plan", label: "Approve plan" },
@@ -184,12 +186,53 @@ export default function Workspace() {
   const [note, setNote] = useState("");
   const [msg, setMsg] = useState("");
   const [onlyKey, setOnlyKey] = useState(false);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const later = (ms: number, fn: () => void) => {
+    timers.current.push(setTimeout(fn, ms));
+  };
+  const clearTimers = () => {
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
+  };
+
+  useEffect(() => {
+    if (!DEMO) return;
+    document.body.classList.add("is-demo");
+    return () => {
+      document.body.classList.remove("is-demo");
+      clearTimers();
+    };
+  }, []);
+
+  function playDemo(part: "plan" | "build" | "finish") {
+    clearTimers();
+    const patch = (p: Partial<Run>) => setRun((r) => (r ? { ...r, ...p } : r));
+    if (part === "plan") {
+      setRun({ status: "running", events: [], interrupt: null, result: null, error: null, branch: "diffgate/demo", log: [] });
+      later(900, () => setRun((r) => (r ? { ...r, events: ["planner"], log: [...r.log, DEMO_LOG_PLAN] } : r)));
+      later(1800, () => patch({ status: "waiting", interrupt: { kind: "plan", plan: DEMO_PLAN } }));
+    } else if (part === "build") {
+      patch({ status: "running", interrupt: null });
+      DEMO_BUILD.forEach((s) =>
+        later(s.at, () =>
+          setRun((r) => (r ? { ...r, events: s.events ?? r.events, log: s.line ? [...r.log, s.line] : r.log } : r)),
+        ),
+      );
+      later(DEMO_BUILD_END, () =>
+        patch({ status: "waiting", interrupt: { kind: "diff", diff: DEMO_DIFF, tests_passed: true, approved: true, attempts: 1 } }),
+      );
+    } else {
+      patch({ status: "running", interrupt: null });
+      later(900, () => patch({ status: "done", events: DEMO_DONE_EVENTS, result: DEMO_RESULT }));
+    }
+  }
     const logRef = useRef<HTMLDivElement>(null);
   const [history, setHistory] = useState<
     { id: string; task: string; repo: string; status: string; branch: string; created: number }[]
   >([]);
 
   async function loadHistory() {
+    if (DEMO) return;
     try {
       const r = await fetch(`${API}/runs`);
       if (r.ok) setHistory(await r.json());
@@ -206,6 +249,7 @@ export default function Workspace() {
 
   useEffect(() => {
     if (!runId) return;
+    if (DEMO) return;
     let stop = false;
     const tick = async () => {
       try {
@@ -224,6 +268,12 @@ export default function Workspace() {
   }, [runId]);
 
   async function start() {
+    if (DEMO) {
+      setMsg("");
+      setRunId("demo");
+      playDemo("plan");
+      return;
+    }
     setMsg("");
     setRun(null);
     try {
@@ -244,6 +294,15 @@ export default function Workspace() {
   }
 
   async function answer(accept: boolean) {
+    if (DEMO) {
+      if (!accept) {
+        setMsg("Reject is turned off in the demo. Press Accept to continue.");
+        return;
+      }
+      setMsg("");
+      playDemo(run?.interrupt?.kind === "plan" ? "build" : "finish");
+      return;
+    }
     if (!runId) return;
     await fetch(`${API}/runs/${runId}/resume`, {
       method: "POST",
@@ -255,6 +314,11 @@ export default function Workspace() {
   }
 
     async function abandon() {
+    if (DEMO) {
+      clearTimers();
+      setRun((r) => (r ? { ...r, status: "abandoned" } : r));
+      return;
+    }
     if (!runId) return;
     const r = await fetch(`${API}/runs/${runId}/abandon`, { method: "POST" });
     if (!r.ok) setMsg((await r.json()).detail ?? "Could not abandon this run.");
@@ -307,7 +371,7 @@ export default function Workspace() {
             if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) start();
           }}
 
-          placeholder="What should DiffGate build or fix?"
+          placeholder={DEMO ? "Demo replay: press Queue to watch a recorded run" : "What should DiffGate build or fix?"}
         />
 
         <div className="examples">

@@ -306,3 +306,15 @@ pre { background: #0b0d12; border: 1px solid var(--line); border-radius: 10px; p
 .logo svg { width: 30px; height: 30px; flex: none; }
 .logo-word { font-family: var(--mono); font-size: 19px; font-weight: 600; letter-spacing: -0.045em; }
 .hist-empty { color: var(--muted, #8b90a5); font-size: 14px; line-height: 1.5; padding: 6px 4px; margin: 0; }
+
+body.is-demo::after {
+  content: "Demo replay of a recorded run. The live app runs on your own machine.";
+  position: fixed; bottom: 20px; left: 20px; z-index: 40; width: 260px;
+  padding: 8px 12px; font-size: 13px; line-height: 1.4;
+  color: var(--muted, #8b90a5); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 12px;
+  backdrop-filter: blur(10px); pointer-events: none;
+}
+@media (max-width: 700px) {
+  body.is-demo::after { top: auto; bottom: 12px; left: 12px; right: 12px; max-width: none; }
+}
