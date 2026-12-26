@@ -149,9 +149,19 @@ export default function Landing() {
           <div className="cta-panel">
             <h2>Try it on a small repo first</h2>
             <p className="section-sub">Start a run, read the plan, read the diff, then decide.</p>
-            <Link href="/app" className="btn btn-primary">
-              Open the workspace
-            </Link>
+            <div className="cta">
+              <Link href="/app" className="btn btn-primary">
+                Open the workspace
+              </Link>
+              <a
+                href="https://github.com/Vineet-B-Gajwani/diffgate-agent"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-ghost"
+              >
+                View on GitHub
+              </a>
+            </div>
           </div>
         </Reveal>
       </section>

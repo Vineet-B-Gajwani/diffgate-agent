@@ -22,6 +22,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <nav className="nav-links">
               <a href="/#how">How it works</a>
               <a href="/#features">Features</a>
+              <a
+                href="https://github.com/Vineet-B-Gajwani/diffgate-agent"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                GitHub
+              </a>
               <Link href="/app" className="btn btn-primary btn-sm">
                 Open workspace
               </Link>
