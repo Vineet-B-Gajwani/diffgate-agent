@@ -58,7 +58,11 @@ def run_agent(task: str) -> str:
                 "content": "Your last tool call was invalid. Use only the tools in the provided list, with their exact parameter names.",
             })
             continue
-        except openai.RateLimitError:
+        except openai.RateLimitError as e:
+            text = str(e)
+            if "per day" in text:
+                wait = text.split("try again in ")[1].split(" ")[0].rstrip(".") if "try again in " in text else "a while"
+                raise RuntimeError(f"Groq daily limit reached. Try again in {wait}.") from e
             print(f"[step {step}] rate limited, waiting 30s")
             emit("warn", "rate limited, waiting 30s")
             time.sleep(30)

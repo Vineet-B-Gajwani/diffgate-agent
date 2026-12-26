@@ -1,0 +1,6 @@
+2026-12-23 openai/gpt-oss-20b already_fixed: 3/3
+2026-12-23 openai/gpt-oss-20b bug_present: 3/3
+2026-12-23 openai/gpt-oss-20b find_rate: 3/3
+2026-12-23 openai/gpt-oss-20b find_rate_blind: 3/3
+2026-12-26 openai/gpt-oss-20b find_tax: 3/3
+2026-12-26 openai/gpt-oss-20b find_tax_hard: 3/3

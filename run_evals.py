@@ -2,7 +2,8 @@ import shutil
 import difflib
 from pathlib import Path
 from repo import clear_workspace
-from agent import run_agent
+from agent import MODEL, run_agent
+from datetime import date
 from tools import ROOT, run_tool
 
 CASES = Path("evals/cases")
@@ -80,3 +81,5 @@ if __name__ == "__main__":
             continue
         wins = sum(evaluate(case) for _ in range(RUNS))
         print(f"{case.name}: {wins}/{RUNS}\n")
+        with open("evals/results.txt", "a", encoding="utf-8") as out:
+            out.write(f"{date.today()} {MODEL} {case.name}: {wins}/{RUNS}\n")
